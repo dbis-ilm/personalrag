@@ -5,6 +5,7 @@ import Icon from '../components/Icon'
 import { toast } from '../components/Toasts'
 import { errorText } from '../App'
 import { Key, fmtDate, note, t } from '../i18n'
+import { isMac } from '../platform'
 
 const STATUS: Record<string, { label: Key; action?: Key }> = {
   ok: { label: 'status.ok', action: 'action.ok' },
@@ -24,7 +25,6 @@ function folderState(f: Folder): string {
   }
 }
 const FILTERS = ['', 'ok', 'pending', 'running', 'error', 'ocr']
-const isMac = document.documentElement.classList.contains('platform-mac')
 
 // MAX_NOTES matches rag.MaxInstructions; the backend caps longer text.
 const MAX_NOTES = 2000
