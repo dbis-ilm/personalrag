@@ -10,4 +10,9 @@ export default defineConfig({
     strictPort: true,
   },
   plugins: [react(), wails("./bindings")],
+  build: {
+    // pdf.js (and its worker) is loaded on demand when the source panel opens
+    // a PDF; it is large on purpose and does not slow down the start.
+    chunkSizeWarningLimit: 1500,
+  },
 });

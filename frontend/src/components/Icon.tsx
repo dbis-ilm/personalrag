@@ -16,6 +16,7 @@ const paths: Record<string, JSX.Element> = {
   external: <path d="M14 3h7v7M10 14L21 3M21 14v7H3V3h7" />,
   lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
   upload: <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />,
+  copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a1 1 0 0 1 1-1h9" /></>,
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   pause: <path d="M9 5v14M15 5v14" />,
   play: <path d="M7 5l12 7-12 7z" />,
