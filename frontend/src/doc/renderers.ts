@@ -5,7 +5,7 @@ import DOMPurify from 'dompurify'
 import { Browser } from '@wailsio/runtime'
 import { highlightIn, locate, normalize } from './highlight'
 
-export type Kind = 'pdf' | 'docx' | 'markdown' | 'html' | 'text'
+export type Kind = 'pdf' | 'docx' | 'office' | 'markdown' | 'html' | 'text'
 
 export interface Rendered {
   // highlight marks the passage and returns the marks (empty: not found).
@@ -17,6 +17,9 @@ export function kindOf(file: string): Kind {
   const ext = file.toLowerCase().split('.').pop() ?? ''
   if (ext === 'pdf') return 'pdf'
   if (ext === 'docx') return 'docx'
+  // PowerPoint, Excel and OpenDocument: the backend sends an HTML view built
+  // from the same text it indexes (slides, sheets as tables, the document).
+  if (ext === 'pptx' || ext === 'xlsx' || ext === 'odt') return 'office'
   if (ext === 'md' || ext === 'markdown') return 'markdown'
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return 'html'
   return 'text'
@@ -26,6 +29,7 @@ export async function render(kind: Kind, host: HTMLElement, data: ArrayBuffer, w
   switch (kind) {
     case 'pdf': return renderPdf(host, data, width)
     case 'docx': return renderDocx(host, data, width)
+    case 'office': return renderOffice(host, data)
     case 'markdown': return renderMarkdown(host, data)
     case 'html': return renderHtml(host, data)
     default: return renderText(host, data)
@@ -252,6 +256,15 @@ function sanitize(html: string): string {
 
 function stripUrls(css: string): string {
   return css.replace(/@import[^;]*;?/gi, '').replace(/url\([^)]*\)/gi, 'none')
+}
+
+async function renderOffice(host: HTMLElement, data: ArrayBuffer): Promise<Rendered> {
+  const el = document.createElement('div')
+  el.className = 'doc-office'
+  el.innerHTML = sanitize(decode(data))
+  guardLinks(el)
+  host.appendChild(el)
+  return simple(el)
 }
 
 async function renderMarkdown(host: HTMLElement, data: ArrayBuffer): Promise<Rendered> {

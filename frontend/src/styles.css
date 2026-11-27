@@ -409,3 +409,24 @@ mark.doc-hl { background: var(--mark); color: inherit; border-radius: 2px; box-s
 .doc-prose table { border-collapse: collapse; } .doc-prose td, .doc-prose th { border: 1px solid var(--line); padding: 4px 8px; }
 .doc-prose img { max-width: 100%; }
 .doc-text { margin: 0; padding: 18px 22px 28px; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+
+/* Office documents: the backend's view (slides, sheets, OpenDocument text) */
+.doc-office { background: var(--surface); }
+.doc-office { padding: 16px 18px 28px; font-size: 13.5px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
+.doc-office h1 { font-size: 19px; margin: 0 0 10px; } .doc-office h2 { font-size: 16px; margin: 18px 0 8px; } .doc-office h3, .doc-office h4, .doc-office h5, .doc-office h6 { font-size: 14px; margin: 14px 0 6px; }
+.doc-office p, .doc-office ul { margin: 0 0 8px; }
+.doc-office ul { padding-left: 20px; }
+.doc-office li.lvl1 { margin-left: 18px; } .doc-office li.lvl2 { margin-left: 36px; } .doc-office li.lvl3, .doc-office li.lvl4 { margin-left: 54px; }
+.doc-office .doc-table { width: auto; min-width: 0; border-collapse: collapse; margin: 0 0 12px; font-size: 12.5px; }
+/* cells wrap between words only; wide sheets scroll sideways */
+.doc-office .doc-table td { border: 1px solid var(--line); padding: 3px 8px; vertical-align: top; min-width: 40px; max-width: 360px; overflow-wrap: normal; }
+.doc-office .doc-more { color: var(--muted); font-size: 12px; }
+.doc-office:has(.slide), .doc-office:has(.sheet) { background: var(--surface-2); }
+.doc-office .slide { position: relative; margin: 0 0 14px; padding: 22px 24px 18px; min-height: 180px; border-radius: 6px; background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.16); }
+.doc-office .slide::before { content: attr(data-slide); position: absolute; top: 8px; right: 12px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.doc-office .slide h1 { font-size: 18px; }
+.doc-office .slide-notes { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 12.5px; }
+.doc-office .sheet { margin: 0 0 16px; }
+.doc-office .sheet h1 { font-size: 13px; font-weight: 650; display: inline-block; margin: 0 0 6px; padding: 3px 10px; border-radius: 6px; background: var(--surface); }
+.doc-office .sheet .doc-table { background: var(--surface); }
+.doc-office .sheet tr[data-row]::before { content: attr(data-row); display: table-cell; padding: 3px 6px; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }

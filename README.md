@@ -11,9 +11,9 @@ It is built with [Wails v3](https://v3.wails.io) (Go backend, React/TypeScript U
 ## Features
 
 - **Folders as collections.** Add a folder (dialog or drag and drop) and it becomes a collection. A file system watcher (FSEvents on macOS, fsnotify on Windows and Linux) picks up new, changed and deleted files within a few seconds; a full scan on start, every 15 minutes and on demand catches anything it missed. Unchanged files are skipped by size, modification time and content hash.
-- **Formats:** PDF, Word (.docx), Markdown, plain text and HTML. Scanned PDFs without a text layer are read with the system's text recognition on macOS (Apple Vision, German and English, offline); the result is cached per file content, so agents reading the document reuse it. The first recognition after installing or updating the app takes about 25 s while macOS prepares Vision for the new binary, then about 0.1 s per page. On Windows and Linux such scans are flagged as needing OCR instead of being indexed empty, for now.
+- **Formats:** PDF, Word (.docx), PowerPoint (.pptx, with speaker notes; cited by slide), Excel (.xlsx, every visible sheet), OpenDocument text (.odt), Markdown, plain text and HTML. Scanned PDFs without a text layer are read with the system's text recognition on macOS (Apple Vision, German and English, offline); the result is cached per file content, so agents reading the document reuse it. The first recognition after installing or updating the app takes about 25 s while macOS prepares Vision for the new binary, then about 0.1 s per page. On Windows and Linux such scans are flagged as needing OCR instead of being indexed empty, for now.
 - **Hybrid search:** vector search (sqlite-vec) and full-text search (SQLite FTS5) merged with Reciprocal Rank Fusion. Search works without an answer model (mode **Search only**). With an answer model set, the model also names other words of the same meaning for the full-text search, so a question that says "Firmenwagen" finds the passages that say "Dienstwagen"; if the model is slow or fails, the plain search runs.
-- **Cited answers (mode Answer):** the top passages are reranked by the model, the answer streams in with `[n]` citations, and each citation opens the document itself next to the answer with the passage highlighted in place: PDFs as their real pages, Word files as pages, Markdown and HTML rendered, text as is. The excerpt stored with the answer stays one click away. A confidence rating says how well the sources matched.
+- **Cited answers (mode Answer):** the top passages are reranked by the model, the answer streams in with `[n]` citations, and each citation opens the document itself next to the answer with the passage highlighted in place: PDFs as their real pages, Word files as pages, slides, spreadsheets as tables, Markdown, HTML and OpenDocument rendered, text as is. The excerpt stored with the answer stays one click away. A confidence rating says how well the sources matched.
 - **Conversations:** follow-up questions are rewritten into standalone questions before searching. Conversations are stored locally with a snapshot of the cited passages, so they reopen exactly as answered.
 - **Local by default:** Ollama on this machine for embeddings and answers. Alternatively an OpenAI-compatible server such as [GPUStack](https://github.com/gpustack/gpustack), LM Studio or llama.cpp, by URL and API key. A server that is not on this machine requires your explicit consent before any excerpt is sent to it.
 - **Agent mode:** for tasks over many documents ("list every participant and count the sessions", "write exam questions on chapter 3", "check this thesis against the rules"), the agent model plans and calls the document tools itself; each step is shown live and can be stopped. It needs a model with tool calling, chosen under Settings › Models. What it does, how it differs from the answer mode and what it sends where is in [Three ways to ask](#three-ways-to-ask) and [docs/agent-tools.md](docs/agent-tools.md).
@@ -175,10 +175,10 @@ Search answers questions; it does not cover every document. For evaluations over
 ## How it works
 
 ```
-Folder ──► extract (PDF, .docx, Markdown, text, HTML) ──► chunk ──► embed ──► SQLite
-                                                                         ├─ chunks
-                                                                         ├─ FTS5 full-text index
-                                                                         └─ sqlite-vec vectors
+Folder ──► extract (PDF, .docx, .pptx, .xlsx, .odt, Markdown, text, HTML) ──► chunk ──► embed ──► SQLite
+                                                                                             ├─ chunks
+                                                                                             ├─ FTS5 full-text index
+                                                                                             └─ sqlite-vec vectors
 
 Search only:  Question ──► vector + full-text search ──► RRF ──► matching passages
 

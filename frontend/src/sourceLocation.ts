@@ -9,11 +9,14 @@ const LEGACY_PAGES = /^Seiten? (\d+(?:-\d+)?)(?: · )?/
 
 type Located = Pick<Source, 'file' | 'location'> & { pages?: string }
 
-// sourceLocation is "Page 3 · Section".
+// sourceLocation is "Page 3 · Section" (or "Slide 3" for PowerPoint).
 export function sourceLocation(s: Located): string {
   const pages = sourcePages(s)
   const rest = s.pages ? s.location : s.location.replace(LEGACY_PAGES, '')
-  const label = pages ? t(pages.includes('-') ? 'ask.pages' : 'ask.page', { p: pages }) : ''
+  const range = pages.includes('-')
+  const label = !pages ? ''
+    : /\.pptx$/i.test(s.file) ? t(range ? 'ask.slides' : 'ask.slide', { p: pages })
+      : t(range ? 'ask.pages' : 'ask.page', { p: pages })
   return [label, rest].filter(Boolean).join(' · ')
 }
 

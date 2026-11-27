@@ -51,7 +51,7 @@ func TestScanIndexUpdateDelete(t *testing.T) {
 	write(t, filepath.Join(root, "miete.md"), "# Mietvertrag\n\nDie Kündigungsfrist beträgt drei Monate.\n")
 	write(t, filepath.Join(root, "notiz.txt"), "Schlüssel liegen bei der Nachbarin.")
 	write(t, filepath.Join(root, ".git", "config"), "ignored")
-	write(t, filepath.Join(root, "tabelle.xlsx"), "unsupported")
+	write(t, filepath.Join(root, "tabelle.numbers"), "unsupported")
 
 	st, err := store.Open(filepath.Join(dir, "index.db"), testutil.FakeEmbedder{}, "fake", testutil.FakeDim)
 	if err != nil {

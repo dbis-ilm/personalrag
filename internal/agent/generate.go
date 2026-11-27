@@ -17,7 +17,7 @@ import (
 type GenerateIn struct {
 	DocumentID int64  `json:"document_id" jsonschema:"id from list_documents or search_documents"`
 	Task       string `json:"task" jsonschema:"what to create from the document, e.g. 'Schreibe fünf Prüfungsfragen zu Kapitel 3' or 'Fasse das Dokument in einem Absatz zusammen'"`
-	Pages      string `json:"pages,omitempty" jsonschema:"only these pages of a paged document (PDF), e.g. 1-2; use it to limit the content to a chapter and to speed the call up"`
+	Pages      string `json:"pages,omitempty" jsonschema:"only these pages of a paged document (PDF pages, PowerPoint slides), e.g. 1-2; use it to limit the content to a chapter and to speed the call up"`
 }
 
 type GenerateOut struct {

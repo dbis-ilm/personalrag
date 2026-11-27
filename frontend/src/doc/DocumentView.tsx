@@ -3,22 +3,24 @@ import Icon from '../components/Icon'
 import { t } from '../i18n'
 import type { Kind, Rendered } from './renderers'
 
-// The asset route served by AppService.documentMiddleware.
+// The asset route served by AppService.documentMiddleware; &as=html asks for
+// the backend's view of an office document.
 const DOCUMENT_URL = '/_personalrag/document?path='
 const MAX_BYTES = 150 << 20
 const ZOOMS = [1, 1.25, 1.5, 2, 3] // relative to the panel width
 
 // A few recently shown files, so switching between sources is instant.
 const cache = new Map<string, Promise<ArrayBuffer>>()
-function load(path: string): Promise<ArrayBuffer> {
-  let p = cache.get(path)
+function load(path: string, asHtml: boolean): Promise<ArrayBuffer> {
+  const url = DOCUMENT_URL + encodeURIComponent(path) + (asHtml ? '&as=html' : '')
+  let p = cache.get(url)
   if (!p) {
-    p = fetch(DOCUMENT_URL + encodeURIComponent(path), { cache: 'no-store' }).then((r) => {
+    p = fetch(url, { cache: 'no-store' }).then((r) => {
       if (!r.ok) throw new Error(String(r.status))
       return r.arrayBuffer()
     })
-    p.catch(() => cache.delete(path))
-    cache.set(path, p)
+    p.catch(() => cache.delete(url))
+    cache.set(url, p)
     while (cache.size > 4) cache.delete(cache.keys().next().value as string)
   }
   return p
@@ -78,9 +80,10 @@ export default function DocumentView({ path, file, pages, passage, onExcerpt }: 
     setFound(null)
     ;(async () => {
       try {
-        const [{ render, kindOf }, data] = await Promise.all([import('./renderers'), load(path)])
-        if (cancelled) return
+        const { render, kindOf } = await import('./renderers')
         const k = kindOf(file)
+        const data = await load(path, k === 'office')
+        if (cancelled) return
         setKind(k)
         if (data.byteLength > MAX_BYTES) throw new Error('too large')
         host.replaceChildren()

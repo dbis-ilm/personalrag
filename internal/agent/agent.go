@@ -230,7 +230,7 @@ func (s *Server) listCollections(ctx context.Context, _ struct{}) (ListCollectio
 type ListDocumentsIn struct {
 	CollectionID   string `json:"collection_id,omitempty" jsonschema:"only this collection (id from list_collections)"`
 	Folder         string `json:"folder,omitempty" jsonschema:"only documents whose path (from the collection folder on, as in path) contains this text"`
-	Format         string `json:"format,omitempty" jsonschema:"only this format: PDF, Word, Markdown, Text or HTML"`
+	Format         string `json:"format,omitempty" jsonschema:"only this format: PDF, Word, PowerPoint, Excel, OpenDocument, Markdown, Text or HTML"`
 	ModifiedAfter  string `json:"modified_after,omitempty" jsonschema:"only documents modified on or after this date (YYYY-MM-DD)"`
 	ModifiedBefore string `json:"modified_before,omitempty" jsonschema:"only documents modified before this date (YYYY-MM-DD)"`
 	Offset         int    `json:"offset,omitempty" jsonschema:"position to continue from (next_offset of the previous call)"`
@@ -361,7 +361,7 @@ func parseDate(s string) (time.Time, error) {
 
 type ReadDocumentIn struct {
 	DocumentID int64  `json:"document_id" jsonschema:"id from list_documents or search_documents"`
-	Pages      string `json:"pages,omitempty" jsonschema:"only these pages of a paged document (PDF), e.g. 1-2 or 1,5-7 or 3-"`
+	Pages      string `json:"pages,omitempty" jsonschema:"only these pages of a paged document (PDF pages, PowerPoint slides), e.g. 1-2 or 1,5-7 or 3-"`
 	Offset     int    `json:"offset,omitempty" jsonschema:"character position to start at (next_offset of the previous call)"`
 	MaxChars   int    `json:"max_chars,omitempty" jsonschema:"characters to return, default 20000, at most 60000"`
 }
@@ -539,7 +539,7 @@ func (s *Server) searchDocuments(ctx context.Context, in SearchIn) (SearchOut, o
 type ExtractIn struct {
 	DocumentID     int64  `json:"document_id" jsonschema:"id from list_documents or search_documents"`
 	Instruction    string `json:"instruction" jsonschema:"what to extract and where it is in the document, e.g. 'Liste alle Namen unter Anwesend, einen pro Zeile'"`
-	Pages          string `json:"pages,omitempty" jsonschema:"only these pages of a paged document (PDF), e.g. 1-2; much faster when you know where the information is"`
+	Pages          string `json:"pages,omitempty" jsonschema:"only these pages of a paged document (PDF pages, PowerPoint slides), e.g. 1-2; much faster when you know where the information is"`
 	StopAfterMatch bool   `json:"stop_after_match,omitempty" jsonschema:"stop at the first part that contains a match; much faster when one match per document is enough"`
 }
 
