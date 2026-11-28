@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +29,7 @@ type CalcOut struct {
 	Output string `json:"output,omitempty"`
 	Result string `json:"result,omitempty"`
 	Error  string `json:"error,omitempty"`
+	Line   string `json:"line,omitempty" jsonschema:"the line of the code the error points to"`
 }
 
 // scriptToolNames are the document tools a calc script can call, as
@@ -133,6 +136,9 @@ func calcStep(in CalcIn, out CalcOut, took time.Duration) Step {
 	if out.Error != "" {
 		lines := strings.Split(strings.TrimSpace(out.Error), "\n")
 		st.Error = strings.TrimSpace(lines[len(lines)-1])
+		if out.Line != "" {
+			st.Error += " ← " + out.Line
+		}
 		return st
 	}
 	st.Summary = strings.Join(strings.Fields(firstNonEmpty(out.Result, out.Output)), " ")
@@ -183,6 +189,7 @@ func (s *Server) runCalc(tc *ai.ToolContext, in CalcIn) (CalcOut, error) {
 		} else {
 			res.Error = err.Error()
 		}
+		res.Line = errorLine(in.Code, res.Error)
 		return res, nil
 	}
 	if v, ok := globals["result"]; ok {
@@ -192,4 +199,25 @@ func (s *Server) runCalc(tc *ai.ToolContext, in CalcIn) (CalcOut, error) {
 		res.Result = res.Result[:20000] + " …"
 	}
 	return res, nil
+}
+
+var errorPosition = regexp.MustCompile(`calc\.star:(\d+):\d+`)
+
+// errorLine returns the line of code an error message points to (the last
+// position of a backtrace is the innermost), as "line N: text", shortened.
+func errorLine(code, errText string) string {
+	m := errorPosition.FindAllStringSubmatch(errText, -1)
+	if len(m) == 0 {
+		return ""
+	}
+	n, _ := strconv.Atoi(m[len(m)-1][1])
+	lines := strings.Split(code, "\n")
+	if n < 1 || n > len(lines) {
+		return ""
+	}
+	text := strings.TrimSpace(lines[n-1])
+	if r := []rune(text); len(r) > 160 {
+		text = string(r[:160]) + "…"
+	}
+	return fmt.Sprintf("line %d: %s", n, text)
 }

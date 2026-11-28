@@ -251,3 +251,24 @@ func TestCalcStep(t *testing.T) {
 		t.Fatalf("output step: %+v", steps[1])
 	}
 }
+
+// A syntax error comes back with the line it is in, for the model and for
+// the step list.
+func TestCalcErrorLine(t *testing.T) {
+	var steps []Step
+	ctx := WithSteps(context.Background(), func(s Step) { steps = append(steps, s) })
+	tc := &ai.ToolContext{Context: ctx}
+	code := "names = []\nr = extract(document_id=1, instruction=\"Namen unter \"Anwesend\" \")\nresult = r"
+	out, _ := (&Server{}).calc(tc, CalcIn{Code: code})
+	if out.Error == "" || !strings.HasPrefix(out.Line, "line 2: r = extract(") {
+		t.Fatalf("syntax error: %+v", out)
+	}
+	if len(steps) != 1 || !strings.Contains(steps[0].Error, "← line 2: r = extract(") {
+		t.Fatalf("step: %+v", steps)
+	}
+	// A runtime error in a later line points there, not at the top level.
+	out, _ = (&Server{}).calc(tc, CalcIn{Code: "def f(x):\n    return x + 'a'\nresult = f(1)"})
+	if !strings.HasPrefix(out.Line, "line 2: return x +") {
+		t.Fatalf("runtime error: %+v", out)
+	}
+}
