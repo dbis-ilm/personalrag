@@ -258,7 +258,7 @@ func errorHint(errText, line string) string {
 	case fString.MatchString(line):
 		return `Starlark has no f-strings. Build the text with "text %s" % value, "text {}".format(value) or "text " + str(value).`
 	case importing.MatchString(linePrefix.ReplaceAllString(line, "")):
-		return `Starlark has no import. json, math, time and the helpers (count_by, normalize_name, table) are there already; a counter is a dict: counts[k] = counts.get(k, 0) + 1.`
+		return `Starlark has no import. json, math, re (findall, search, match, sub, split), time and the helpers (count_by, normalize_name, table) are there already; a counter is a dict: counts[k] = counts.get(k, 0) + 1.`
 	case strings.Contains(errText, "got is,") || (strings.Contains(errText, "want ':'") && isOp.MatchString(line)):
 		return `Starlark has no "is": write x == None, x != None, or just "if x:".`
 	case strings.Contains(errText, "frozen"):

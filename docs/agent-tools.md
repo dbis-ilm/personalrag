@@ -145,7 +145,7 @@ Limits: one variable per rule; a presence rule is "violated" when the model find
 
 - No files, network, clock or imports; `time.now()` does not exist.
 - At most 10 million execution steps (an endless loop ends with "too many steps"). The step limit does not count time spent in the document tools; the run's 30 minute limit and the Stop button do.
-- A Python subset, with differences models trip over. There are no f-strings (write `"a %s" % x` or `"a {}".format(x)`), no `import`, no `try`/`except`, and adjacent string literals are not joined (`"a" "b"` is a syntax error, write `"a" + "b"`). A quote inside a string ends it: escape it with a backslash or use the other kind of quote, which matters for instructions that quote a heading (`instruction='Names under "Anwesend"'`). An error comes back with the line it is in and, for the usual Python habits (f-strings, `import`, `is None`, quotes in strings, names from nowhere, changing a frozen value), a hint. Enabled beyond plain Starlark: `while`, recursion, sets and top-level `for`/`if`. Available: strings, lists, dicts, comprehensions, `sorted`, `len`, `lambda`.
+- A Python subset, with differences models trip over. There are no f-strings (write `"a %s" % x` or `"a {}".format(x)`), no `import` (`json`, `math`, `re`, `time` are there already), no `try`/`except`, no `is` (write `== None`), and adjacent string literals are not joined (`"a" "b"` is a syntax error, write `"a" + "b"`). A quote inside a string ends it: escape it with a backslash or use the other kind of quote, which matters for instructions that quote a heading (`instruction='Names under "Anwesend"'`). An error comes back with the line it is in and, for the usual Python habits (f-strings, `import`, `is None`, quotes in strings, names from nowhere, changing a frozen value), a hint. Enabled beyond plain Starlark: `while`, recursion, sets and top-level `for`/`if`. Available: strings, lists, dicts, comprehensions, `sorted`, `len`, `lambda`.
 
 ### What a script sees
 
@@ -157,6 +157,7 @@ Limits: one variable per rule; a presence rule is "violated" when the model find
 | `read_document` | Likewise, unless the text is kept local |
 | `json` | `json.encode`, `json.decode` |
 | `math` | Starlark's math module (`floor`, `sqrt`, …) |
+| `re` | Python's `re` on Go's RE2: `findall`, `search`, `match`, `fullmatch`, `sub` (with `\1` or a function), `split`, `compile`, and the flags `re.I`, `re.M`, `re.S`. A match has `group`, `groups`, `start`, `end`, `span`. RE2 has no lookahead, lookbehind or backreferences, and cannot run away |
 | `time` | Starlark's time module without `now`: `parse_time`, `parse_duration`, `from_timestamp`, … |
 | `normalize_name(line)` | Strips bullets (`-`, `*`, `•`), list numbers (`1.`), extra spaces and trailing `,;:` from a line |
 | `count_by(items, key=None)` | Dict from item (or `key(item)`) to its count, highest count first, then by key |

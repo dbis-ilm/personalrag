@@ -16,7 +16,7 @@ import (
 )
 
 // scriptLib is what every calc script has besides the document tools:
-// json, math, time and the helpers below. The time module has no now(): a
+// json, math, re, time and the helpers below. The time module has no now(): a
 // script sees only the dates it is given, and the task says what day it is.
 func scriptLib() starlark.StringDict {
 	members := starlark.StringDict{}
@@ -28,6 +28,7 @@ func scriptLib() starlark.StringDict {
 	return starlark.StringDict{
 		"json":           starjson.Module,
 		"math":           starmath.Module,
+		"re":             reModule,
 		"time":           &starlarkstruct.Module{Name: "time", Members: members},
 		"normalize_name": starlark.NewBuiltin("normalize_name", normalizeNameFn),
 		"count_by":       starlark.NewBuiltin("count_by", countByFn),

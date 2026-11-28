@@ -329,3 +329,51 @@ func TestCalcVariablesLast(t *testing.T) {
 		t.Fatalf("variables leaked into another run: %+v", out)
 	}
 }
+
+// re follows Python where models use it, on RE2.
+func TestCalcRe(t *testing.T) {
+	tc := &ai.ToolContext{Context: context.Background()}
+	run := func(code string) CalcOut {
+		t.Helper()
+		out, _ := (&Server{}).calc(tc, CalcIn{Code: code})
+		if out.Error != "" {
+			t.Fatalf("%s\n%+v", code, out)
+		}
+		return out
+	}
+	for _, c := range []struct{ code, want string }{
+		{`result = re.findall(r"\d+", "a1 b22 c333")`, `["1", "22", "333"]`},
+		{`result = re.findall(r"(\w+): (\d+)", "a: 1, b: 2")`, `[("a", "1"), ("b", "2")]`},
+		{`result = re.findall(r"n=(\d+)", "n=5 n=6")`, `["5", "6"]`},
+		{`result = re.findall("anwesend", "Anwesend ANWESEND", flags=re.I)`, `["Anwesend", "ANWESEND"]`},
+		{`result = re.findall("anwesend", "Anwesend", re.IGNORECASE)`, `["Anwesend"]`},
+		{`m = re.search(r"(?P<first>\w+) (\w+)", "  Anna Berg ")
+result = [m.group(), m.group(1), m.group("first"), m.group(0, 2), m.groups(), m.start(), m.end(), m.span()]`, `["Anna Berg", "Anna", "Anna", ("Anna Berg", "Berg"), ("Anna", "Berg"), 2, 11, (2, 11)]`},
+		{`result = re.search("x", "abc")`, `None`},
+		{`result = [re.match("ab", "abc") != None, re.match("bc", "abc"), re.fullmatch("abc", "abc") != None, re.fullmatch("ab", "abc")]`, `[True, None, True, None]`},
+		{`result = re.sub(r"(\w+), (\w+)", r"\2 \1", "Berg, Anna")`, `"Anna Berg"`},
+		{`result = re.sub(r"\s+", " ", "a   b \n c")`, `"a b c"`},
+		{`result = re.sub("a", "$x", "aa", count=1)`, `"$xa"`},
+		{`result = re.sub(r"\d", lambda m: str(int(m.group()) * 2), "a1b2")`, `"a2b4"`},
+		{`result = re.split(r"[,;]\s*", "a, b;c")`, `["a", "b", "c"]`},
+		{`result = re.split(",", "a,b,c", 1)`, `["a", "b,c"]`},
+		{`p = re.compile(r"^- (.+)$", re.M)
+result = p.findall("- Anna\n- Carl")`, `["Anna", "Carl"]`},
+		{`result = re.compile("a+").sub("-", "caab")`, `"c-b"`},
+		{`result = re.search("b", "äöb").start()`, `2`},
+	} {
+		if got := run(c.code).Result; got != c.want {
+			t.Errorf("%s\n got  %s\n want %s", c.code, got, c.want)
+		}
+	}
+	for _, c := range []struct{ code, want string }{
+		{`re.findall("(?=a)", "a")`, "RE2"},
+		{`re.findall("a")`, "missing"},
+		{`re.search("a", "a").group(3)`, "no such group"},
+		{`re.findall(1, "a")`, "pattern is a string"},
+	} {
+		if out, _ := (&Server{}).calc(tc, CalcIn{Code: c.code}); !strings.Contains(out.Error, c.want) {
+			t.Errorf("%s: %+v, want an error with %q", c.code, out, c.want)
+		}
+	}
+}
