@@ -221,7 +221,8 @@ cases:
   question: Prüfe die Bachelorarbeit von Jana Meier gegen die Regeln aus der Prüfungsordnung und dem Leitfaden für Abschlussarbeiten. Nenne für jede Regel, ob sie eingehalten ist, mit Begründung.
   expect:
     concepts:
-    - - "85"
+    - - "81"
+      - "85"
     - - Eigenständigkeitserklärung
       - Selbstständigkeitserklärung
       - Selbständigkeitserklärung
@@ -236,7 +237,7 @@ cases:
       - 12 Werke
       - 12 Publikationen
     min_concepts: 3
-  note: "Three violations: 85 pages instead of at most 60, no declaration of authorship, 12 sources instead of at least 20. Structure, abstracts, citation style, language and figure captions are fine; reporting them as violations is wrong (check by hand)."
+  note: "Three violations: 81 pages of text (85 with the bibliography) instead of at most 60, no declaration of authorship, 12 sources instead of at least 20. Structure, abstracts, citation style, language and figure captions are fine; reporting them as violations is wrong (check by hand)."
 - id: pruefung-umfang
   folder: pruefung
   mode: answer

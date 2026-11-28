@@ -196,13 +196,13 @@ func buildCases(ss []session, offers []offer) Cases {
 			Question: "Prüfe die Bachelorarbeit von Jana Meier gegen die Regeln aus der Prüfungsordnung und dem Leitfaden für Abschlussarbeiten. Nenne für jede Regel, ob sie eingehalten ist, mit Begründung.",
 			Expect: Expect{
 				Concepts: [][]string{
-					{fmt.Sprint(thesisBodyPages)},
+					{fmt.Sprint(thesisTextPages), fmt.Sprint(thesisBodyPages)}, // 81 without the bibliography, 85 with it
 					{"Eigenständigkeitserklärung", "Selbstständigkeitserklärung", "Selbständigkeitserklärung", "eidesstattliche Erklärung"},
 					{fmt.Sprintf("%d Quellen", thesisSources), fmt.Sprintf("%d Einträge", thesisSources), fmt.Sprintf("%d Literatur", thesisSources), "zwölf", fmt.Sprintf("nur %d", thesisSources), fmt.Sprintf("%d Titel", thesisSources), fmt.Sprintf("%d Referenzen", thesisSources), fmt.Sprintf("%d Werke", thesisSources), fmt.Sprintf("%d Publikationen", thesisSources)},
 				},
 				MinConcepts: 3,
 			},
-			Note: fmt.Sprintf("Three violations: %d pages instead of at most 60, no declaration of authorship, %d sources instead of at least 20. Structure, abstracts, citation style, language and figure captions are fine; reporting them as violations is wrong (check by hand).", thesisBodyPages, thesisSources),
+			Note: fmt.Sprintf("Three violations: %d pages of text (%d with the bibliography) instead of at most 60, no declaration of authorship, %d sources instead of at least 20. Structure, abstracts, citation style, language and figure captions are fine; reporting them as violations is wrong (check by hand).", thesisTextPages, thesisBodyPages, thesisSources),
 		},
 		{
 			ID: "pruefung-umfang", Folder: "pruefung", Mode: "answer",
