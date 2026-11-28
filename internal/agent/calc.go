@@ -166,20 +166,29 @@ func (s *Server) runCalc(tc *ai.ToolContext, in CalcIn) (CalcOut, error) {
 		}
 	}()
 	outputs, state := starlark.NewList(nil), starlark.NewDict(0)
-	if nb, ok := tc.Context.Value(runKey{}).(*notebook); ok {
+	predeclared := starlark.StringDict{}
+	nb, hasRun := tc.Context.Value(runKey{}).(*notebook)
+	if hasRun {
 		nb.calcMu.Lock()
 		defer nb.calcMu.Unlock()
 		if nb.state == nil {
 			nb.state = state
 		}
 		outputs, state = nb.list(), nb.state
+		for name, v := range nb.vars {
+			predeclared[name] = v
+		}
 	}
-	predeclared := s.scriptTools(tc.Context)
+	// The tools and helpers win over a variable of the same name.
+	builtins := s.scriptTools(tc.Context)
 	for name, v := range scriptLib() {
+		builtins[name] = v
+	}
+	builtins["outputs"] = outputs
+	builtins["state"] = state
+	for name, v := range builtins {
 		predeclared[name] = v
 	}
-	predeclared["outputs"] = outputs
-	predeclared["state"] = state
 	opts := &syntax.FileOptions{Set: true, While: true, TopLevelControl: true, GlobalReassign: true, Recursion: true}
 	globals, err := starlark.ExecFileOptions(opts, thread, "calc.star", in.Code, predeclared)
 	res := CalcOut{Output: strings.TrimSpace(out.String())}
@@ -191,8 +200,18 @@ func (s *Server) runCalc(tc *ai.ToolContext, in CalcIn) (CalcOut, error) {
 			res.Error = err.Error()
 		}
 		res.Line = errorLine(in.Code, res.Error)
-		res.Hint = syntaxHint(res.Error, res.Line)
+		res.Hint = errorHint(res.Error, res.Line)
 		return res, nil
+	}
+	if hasRun {
+		if nb.vars == nil {
+			nb.vars = starlark.StringDict{}
+		}
+		for name, v := range globals {
+			if _, tool := builtins[name]; !tool && !strings.HasPrefix(name, "_") {
+				nb.vars[name] = v
+			}
+		}
 	}
 	if v, ok := globals["result"]; ok {
 		res.Result = v.String()
@@ -224,15 +243,28 @@ func errorLine(code, errText string) string {
 	return fmt.Sprintf("line %d: %s", n, text)
 }
 
-var fString = regexp.MustCompile(`(^|[^A-Za-z0-9_])[fF]["']`)
+var (
+	fString    = regexp.MustCompile(`(^|[^A-Za-z0-9_])[fF]["']`)
+	importing  = regexp.MustCompile(`^\s*(import|from)\s`)
+	isOp       = regexp.MustCompile(`\bis\s+(not\s+)?\w`)
+	linePrefix = regexp.MustCompile(`^line \d+: `)
+)
 
-// syntaxHint explains the two syntax errors models make most, from Python
-// habits: f-strings, which Starlark does not have, and a quote inside a
-// string that ends it early.
-func syntaxHint(errText, line string) string {
+// errorHint explains the mistakes models make most in calc scripts, from
+// Python habits: f-strings, imports, `is None`, a quote inside a string that
+// ends it early, names from an earlier call, changing a value in place.
+func errorHint(errText, line string) string {
 	switch {
 	case fString.MatchString(line):
 		return `Starlark has no f-strings. Build the text with "text %s" % value, "text {}".format(value) or "text " + str(value).`
+	case importing.MatchString(linePrefix.ReplaceAllString(line, "")):
+		return `Starlark has no import. json, math, time and the helpers (count_by, normalize_name, table) are there already; a counter is a dict: counts[k] = counts.get(k, 0) + 1.`
+	case strings.Contains(errText, "got is,") || (strings.Contains(errText, "want ':'") && isOp.MatchString(line)):
+		return `Starlark has no "is": write x == None, x != None, or just "if x:".`
+	case strings.Contains(errText, "frozen"):
+		return `What an earlier call or a tool result left is read-only. Build a new value (xs = xs + [x], d2 = dict(d)) or keep what you change in the dict state.`
+	case strings.Contains(errText, "undefined:"):
+		return `That name is not defined: not in this call, and not by an earlier call that ended without an error. Results of earlier tool calls are in outputs, the last answer is in result.`
 	case strings.Contains(errText, "want ','") || strings.Contains(errText, "want ')'"):
 		return `A quote inside a string ends it. Escape it with a backslash, use the other kind of quote for the string, or leave the quotes out; also check for a missing comma.`
 	}

@@ -48,6 +48,9 @@ type notebook struct {
 	// the next. calcMu lets one script at a time use it.
 	calcMu sync.Mutex
 	state  *starlark.Dict
+	// vars are the top-level variables of the calc calls so far (and the
+	// last result); models expect them to last, as in a notebook.
+	vars starlark.StringDict
 }
 
 // add records a tool result as {tool, input, document, text}.
@@ -137,7 +140,7 @@ func (s *Server) Tools(g *genkit.Genkit) []ai.ToolRef {
 		tools = append(tools, defineTool(g, s, "read_document", "Returns the text of one document, paged by characters, with [Page n] markers; optionally only some pages.", s.readDocument))
 	}
 	calcDesc := `Runs Starlark (a Python dialect: lists, dicts, loops, functions, sorted, len, str methods; json.decode/encode) to count, sum, sort or build tables exactly. The results of all earlier tool calls are in the list ` + "`outputs`" + `, in call order; each is a dict with keys tool, input, document and text (for extract: the extracted lines; for read_document: the text). Work on outputs instead of retyping data.
-For a task over many documents, call the document tools from the script instead of one tool call per document: ` + "`" + strings.Join(s.scriptToolNames(), "`, `") + "`" + ` take the same keyword arguments as the tools and return what they return as a dict, e.g. ` + "`for d in list_documents(collection_id=\"c1\")[\"documents\"]: r = extract(document_id=d[\"id\"], instruction=\"...\")`" + `; a failing call returns {"error": "..."} and the script goes on, so check for "error". The calls run one after another; each appears as a step. Also available: 'math', 'time' (parse_time, duration; no clock), 'normalize_name(line)' (strips bullets, numbers and spaces from a list line), 'count_by(items, key=None)' (dict item to count, highest first) and 'table(rows, columns=None, format="markdown"|"csv")'. The dict 'state' keeps values from one calc call to the next (a value the script also held in a variable is read-only in later calls: assign a new one to change it). Not Python: no f-strings (use "a %s" % x or "a {}".format(x)), no imports, no try/except; escape a quote inside a string with a backslash or use the other kind of quote. print() output and the variable ` + "`result`" + ` are returned. No files, no network.`
+For a task over many documents, call the document tools from the script instead of one tool call per document: ` + "`" + strings.Join(s.scriptToolNames(), "`, `") + "`" + ` take the same keyword arguments as the tools and return what they return as a dict, e.g. ` + "`for d in list_documents(collection_id=\"c1\")[\"documents\"]: r = extract(document_id=d[\"id\"], instruction=\"...\")`" + `; a failing call returns {"error": "..."} and the script goes on, so check for "error". The calls run one after another; each appears as a step. Also available: 'math', 'time' (parse_time, duration; no clock), 'normalize_name(line)' (strips bullets, numbers and spaces from a list line), 'count_by(items, key=None)' (dict item to count, highest first) and 'table(rows, columns=None, format="markdown"|"csv")'. Variables, functions and 'result' of a call last until the end of the run, read-only: build a new value instead of changing one (xs = xs + [x]); the dict 'state' can be changed in place. Not Python: no f-strings (use "a %s" % x or "a {}".format(x)), no imports, no try/except; escape a quote inside a string with a backslash or use the other kind of quote. print() output and the variable ` + "`result`" + ` are returned. No files, no network.`
 	return append(tools, genkit.DefineTool(g, "calc", calcDesc, s.calc))
 }
 

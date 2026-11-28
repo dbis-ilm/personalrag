@@ -145,14 +145,14 @@ Limits: one variable per rule; a presence rule is "violated" when the model find
 
 - No files, network, clock or imports; `time.now()` does not exist.
 - At most 10 million execution steps (an endless loop ends with "too many steps"). The step limit does not count time spent in the document tools; the run's 30 minute limit and the Stop button do.
-- A Python subset, with differences models trip over. There are no f-strings (write `"a %s" % x` or `"a {}".format(x)`), no `import`, no `try`/`except`, and adjacent string literals are not joined (`"a" "b"` is a syntax error, write `"a" + "b"`). A quote inside a string ends it: escape it with a backslash or use the other kind of quote, which matters for instructions that quote a heading (`instruction='Names under "Anwesend"'`). An error comes back with the line it is in and, for these two mistakes, a hint. Enabled beyond plain Starlark: `while`, recursion, sets and top-level `for`/`if`. Available: strings, lists, dicts, comprehensions, `sorted`, `len`, `lambda`.
+- A Python subset, with differences models trip over. There are no f-strings (write `"a %s" % x` or `"a {}".format(x)`), no `import`, no `try`/`except`, and adjacent string literals are not joined (`"a" "b"` is a syntax error, write `"a" + "b"`). A quote inside a string ends it: escape it with a backslash or use the other kind of quote, which matters for instructions that quote a heading (`instruction='Names under "Anwesend"'`). An error comes back with the line it is in and, for the usual Python habits (f-strings, `import`, `is None`, quotes in strings, names from nowhere, changing a frozen value), a hint. Enabled beyond plain Starlark: `while`, recursion, sets and top-level `for`/`if`. Available: strings, lists, dicts, comprehensions, `sorted`, `len`, `lambda`.
 
 ### What a script sees
 
 | Name | What |
 | --- | --- |
 | `outputs` | Read-only list of all earlier tool results of the run, in call order; each a dict `{tool, input, document, text}`. For `extract`: the lines found (parts without a match left out); for `read_document`: the text; otherwise the result as JSON. Includes the calls made inside scripts |
-| `state` | A dict that lasts for the whole run, from one `calc` call to the next |
+| `state` | A dict for the whole run that scripts can change in place; variables of earlier calls are there as well, read-only (see below) |
 | `list_collections`, `list_documents`, `search_documents`, `extract`, `check` | The tools as functions (see below) |
 | `read_document` | Likewise, unless the text is kept local |
 | `json` | `json.encode`, `json.decode` |
@@ -189,19 +189,24 @@ result = count_by(names)
 - Each call is logged like a call by the model (access log, live step in the chat) and its result lands in `outputs`. The `calc` call itself shows as a step after the calls it made, with its code and result or error. The sharing rules, the local-text mode and the per-call limits apply unchanged.
 - A script that reads many documents can run for minutes; Stop ends it.
 
-### `state` across calls
+### Variables and `state` across calls
+
+Calls of one run share what they leave behind, as in a notebook:
 
 ```python
 # call 1
-state["rows"] = [{"name": d["name"], "pages": 3} for d in docs]
+rows = [{"name": d["name"], "pages": 3} for d in docs]
+def total(rs):
+    return sum([r["pages"] for r in rs])
+result = len(rows)
 # call 2
-result = table(state["rows"], format="markdown")
+result = [table(rows), total(rows), result]   # rows, total and the last result are there
 ```
 
-- `state` belongs to one run and is empty at the start of the next.
-- When a script ends, Starlark freezes the values its variables hold. A value stored in `state` that the script also held in a variable (`rows = [...]; state["rows"] = rows`) is then read-only in later calls; one stored directly (`state["rows"] = [...]`) stays changeable. To be safe, replace instead of changing: `state["rows"] = state["rows"] + [new_row]`.
-- Functions defined in a script can be stored in `state` and called later.
-- One `calc` call at a time uses `state`.
+- Top-level variables, functions and `result` of every call that ended without an error are available in the later calls of the run. A call that fails leaves nothing behind.
+- They are read-only: Starlark freezes what a script finished with. Build a new value instead of changing one (`rows = rows + [row]`). The dict `state` is for values that you change in place (`state["seen"] = {}`, later `state["seen"][k] = 1`).
+- The tools and helpers (`extract`, `count_by`, `table`, …), `outputs` and `state` cannot be shadowed by a variable of the same name.
+- Variables and `state` belong to one run; the next run starts empty. One `calc` call at a time uses them.
 
 ### Counting from `outputs`
 

@@ -275,16 +275,57 @@ func TestCalcErrorLine(t *testing.T) {
 
 func TestCalcHints(t *testing.T) {
 	tc := &ai.ToolContext{Context: context.Background()}
-	// What the benchmark showed: an f-string, and a quote inside the string.
-	out, _ := (&Server{}).calc(tc, CalcIn{Code: "did = 1\nprint(f\"Fehler bei {did}\")"})
-	if out.Error == "" || !strings.Contains(out.Hint, "no f-strings") || !strings.HasPrefix(out.Line, "line 2:") {
-		t.Fatalf("f-string: %+v", out)
+	// What the benchmark showed, one case each.
+	for _, c := range []struct{ name, code, hint string }{
+		{"f-string", "did = 1\nprint(f\"Fehler bei {did}\")", "no f-strings"},
+		{"quote in a string", "r = extract(document_id=1, instruction=\"Namen unter „Teilnehmer:\" bis Gäste\")", "A quote inside a string"},
+		{"import", "x = 1\nfrom collections import defaultdict", "no import"},
+		{"is None", "x = None\nif x is None:\n    pass", `no "is"`},
+		{"unknown name", "y = vorher", "not defined"},
+	} {
+		out, _ := (&Server{}).calc(tc, CalcIn{Code: c.code})
+		if out.Error == "" || !strings.Contains(out.Hint, c.hint) || (c.hint != "" && out.Line == "") {
+			t.Errorf("%s: %+v", c.name, out)
+		}
 	}
-	out, _ = (&Server{}).calc(tc, CalcIn{Code: "r = extract(document_id=1, instruction=\"Namen unter „Teilnehmer:\" bis Gäste\")"})
-	if !strings.Contains(out.Hint, "A quote inside a string") {
-		t.Fatalf("quote in a string: %+v", out)
+	if out, _ := (&Server{}).calc(tc, CalcIn{Code: "result = 1 +"}); out.Error == "" || out.Hint != "" {
+		t.Errorf("other errors get no hint: %+v", out)
 	}
-	if out, _ = (&Server{}).calc(tc, CalcIn{Code: "result = 1 +"}); out.Error == "" || out.Hint != "" {
-		t.Fatalf("other errors get no hint: %+v", out)
+}
+
+// Variables, functions and the last result last through the run, as in a
+// notebook; a failed call leaves nothing behind, and a tool or helper is
+// not shadowed.
+func TestCalcVariablesLast(t *testing.T) {
+	nb := &notebook{}
+	tc := &ai.ToolContext{Context: context.WithValue(context.Background(), runKey{}, nb)}
+	call := func(code string) CalcOut {
+		out, _ := (&Server{}).calc(tc, CalcIn{Code: code})
+		return out
+	}
+	if out := call("xs = [1, 2]\ndef double(x):\n    return 2 * x\nresult = len(xs)"); out.Error != "" {
+		t.Fatal(out)
+	}
+	if out := call("result = [double(x) for x in xs] + [result]"); out.Result != "[2, 4, 2]" {
+		t.Fatalf("variables, function and result of the call before: %+v", out)
+	}
+	if out := call("xs = xs + [3]\nresult = len(xs)"); out.Result != "3" {
+		t.Fatalf("building a new value: %+v", out)
+	}
+	if out := call("xs.append(9)"); !strings.Contains(out.Error, "frozen") || !strings.Contains(out.Hint, "read-only") {
+		t.Fatalf("changing in place: %+v", out)
+	}
+	if out := call("zs = 1\nresult = undefined_name"); out.Error == "" {
+		t.Fatal("expected an error")
+	}
+	if out := call("result = zs"); !strings.Contains(out.Error, "undefined") {
+		t.Fatalf("a failed call left a variable behind: %+v", out)
+	}
+	call("count_by = 5\ntable = 6")
+	if out := call(`result = count_by(["a", "a"])`); out.Result != `{"a": 2}` {
+		t.Fatalf("a helper is shadowed by a variable: %+v", out)
+	}
+	if out, _ := (&Server{}).calc(&ai.ToolContext{Context: context.WithValue(context.Background(), runKey{}, &notebook{})}, CalcIn{Code: "result = xs"}); !strings.Contains(out.Error, "undefined") {
+		t.Fatalf("variables leaked into another run: %+v", out)
 	}
 }
