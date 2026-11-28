@@ -119,9 +119,13 @@ result = [counts["Anna Berg"], "error" in bad]
 	if out.Result != "[3, True]" {
 		t.Fatalf("result = %s", out.Result)
 	}
-	// 1 list, 3 extracts and the failing one, each a step and a notebook entry.
-	if len(steps) != 5 || steps[0].Tool != "list_documents" || steps[4].Error == "" {
+	// 1 list, 3 extracts and the failing one, each a step and a notebook
+	// entry; then the calc call itself with the result.
+	if len(steps) != 6 || steps[0].Tool != "list_documents" || steps[4].Error == "" || steps[5].Tool != "calc" || steps[5].Summary != "[3, True]" {
 		t.Fatalf("steps: %+v", steps)
+	}
+	if !strings.Contains(steps[5].Input, "list_documents") {
+		t.Fatalf("the step shows the code: %q", steps[5].Input)
 	}
 	if n := nb.list().Len(); n != 4 {
 		t.Fatalf("notebook has %d entries, want 4", n)
@@ -230,5 +234,20 @@ func TestScriptToolNames(t *testing.T) {
 	}
 	if got := strings.Join(s.TextLocal().scriptToolNames(), ","); strings.Contains(got, "read_document") {
 		t.Fatalf("text-local script tools include read_document: %s", got)
+	}
+}
+
+// A calc call is a step in the list, with the message of its error.
+func TestCalcStep(t *testing.T) {
+	var steps []Step
+	ctx := WithSteps(context.Background(), func(s Step) { steps = append(steps, s) })
+	tc := &ai.ToolContext{Context: ctx}
+	(&Server{}).calc(tc, CalcIn{Code: "x = 1\nresult = undefined_name"})
+	(&Server{}).calc(tc, CalcIn{Code: "print('a')\nprint('b')"})
+	if len(steps) != 2 || steps[0].Tool != "calc" || !strings.Contains(steps[0].Error, "undefined_name") || strings.Contains(steps[0].Error, "\n") {
+		t.Fatalf("error step: %+v", steps)
+	}
+	if steps[1].Error != "" || steps[1].Summary != "a b" {
+		t.Fatalf("output step: %+v", steps[1])
 	}
 }

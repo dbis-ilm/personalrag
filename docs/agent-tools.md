@@ -186,7 +186,7 @@ result = count_by(names)
 - A result is the tool's reply as a dict (`list_documents(...)["documents"]`, `extract(...)["parts"]`).
 - A call that fails, e.g. a scan that cannot be read, returns `{"error": "..."}` and the script goes on. Check for `"error"`.
 - Calls run one after another. The user's model handles only a few at a time, so there is no parallelism.
-- Each call is logged like a call by the model (access log, live step in the chat) and its result lands in `outputs`. The sharing rules, the local-text mode and the per-call limits apply unchanged.
+- Each call is logged like a call by the model (access log, live step in the chat) and its result lands in `outputs`. The `calc` call itself shows as a step after the calls it made, with its code and result or error. The sharing rules, the local-text mode and the per-call limits apply unchanged.
 - A script that reads many documents can run for minutes; Stop ends it.
 
 ### `state` across calls

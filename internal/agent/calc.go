@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/firebase/genkit/go/ai"
 	starjson "go.starlark.net/lib/json"
@@ -112,6 +113,36 @@ func starlarkValue(thread *starlark.Thread, v any) (starlark.Value, error) {
 // the clock, and with the document tools as functions. Errors are returned
 // as output, so the model can fix its code instead of the loop failing.
 func (s *Server) calc(tc *ai.ToolContext, in CalcIn) (CalcOut, error) {
+	started := time.Now()
+	out, err := s.runCalc(tc, in)
+	if report, ok := tc.Context.Value(stepKey{}).(func(Step)); ok {
+		report(calcStep(in, out, time.Since(started)))
+	}
+	return out, err
+}
+
+// calcStep describes a calc call for the step list: the code (shortened),
+// and the result, or the last line of the error, which holds its message.
+func calcStep(in CalcIn, out CalcOut, took time.Duration) Step {
+	code := in.Code
+	if r := []rune(code); len(r) > 300 {
+		code = string(r[:300]) + "…"
+	}
+	input, _ := json.Marshal(CalcIn{Code: code})
+	st := Step{Tool: "calc", Input: string(input), Took: took}
+	if out.Error != "" {
+		lines := strings.Split(strings.TrimSpace(out.Error), "\n")
+		st.Error = strings.TrimSpace(lines[len(lines)-1])
+		return st
+	}
+	st.Summary = strings.Join(strings.Fields(firstNonEmpty(out.Result, out.Output)), " ")
+	if r := []rune(st.Summary); len(r) > 120 {
+		st.Summary = string(r[:120]) + "…"
+	}
+	return st
+}
+
+func (s *Server) runCalc(tc *ai.ToolContext, in CalcIn) (CalcOut, error) {
 	var out strings.Builder
 	thread := &starlark.Thread{
 		Name:  "calc",
