@@ -147,6 +147,9 @@ func (s *Server) check(ctx context.Context, in CheckIn) (CheckOut, outcome, erro
 		out.Note = strings.TrimSpace(fmt.Sprintf("%s For %d parts of the document the model's answer could not be read.", out.Note, unreadable))
 	}
 	sum := fmt.Sprintf("%s against %s: %d met, %d violated, %d cannot tell", filepath.Base(doc.Path), filepath.Base(ref.Path), out.Met, out.Violated, out.CannotTell)
+	if v := violatedRules(out.Results); v != "" {
+		sum += "; violated: " + v
+	}
 	return out, outcome{summary: sum}, nil
 }
 
@@ -381,4 +384,24 @@ func (s *Server) modelPart(ctx context.Context, key string, documentID int64, ru
 		slog.Warn("agent: caching model answer failed", "err", err)
 	}
 	return r, false, nil
+}
+
+// violatedRules names the violated rules for the step list and the access
+// log, shortened.
+func violatedRules(results []RuleResult) string {
+	var names []string
+	for _, r := range results {
+		if r.Verdict != verdictViolated {
+			continue
+		}
+		name := strings.Join(strings.Fields(r.Rule), " ")
+		if rs := []rune(name); len(rs) > 50 {
+			name = string(rs[:50]) + "…"
+		}
+		names = append(names, name)
+	}
+	if len(names) > 4 {
+		names = append(names[:4], fmt.Sprintf("and %d more", len(names)-4))
+	}
+	return strings.Join(names, " | ")
 }

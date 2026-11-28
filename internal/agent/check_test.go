@@ -88,6 +88,9 @@ func TestCheck(t *testing.T) {
 	if out.Violated != 2 || out.CannotTell != 2 || out.Met != 0 {
 		t.Fatalf("counts: %+v", out)
 	}
+	if _, o, _ := server.check(ctx, CheckIn{DocumentID: f.ids["lang.md"], ReferenceDocumentID: f.ids["regeln.md"]}); !strings.Contains(o.summary, "2 cannot tell; violated: Der Textteil umfasst höchstens 60 Seiten. | Der Arbeit ist eine") {
+		t.Fatalf("the step names the violated rules: %q", o.summary)
+	}
 	if r := out.Results[0]; !strings.Contains(r.Reason, "85") || r.Page != "2" {
 		t.Fatalf("reason and page of the violated limit: %+v", r)
 	}

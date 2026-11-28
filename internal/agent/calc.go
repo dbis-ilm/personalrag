@@ -259,7 +259,11 @@ func errorHint(errText, line string) string {
 	case fString.MatchString(line):
 		return `Starlark has no f-strings. Build the text with "text %s" % value, "text {}".format(value) or "text " + str(value).`
 	case importing.MatchString(linePrefix.ReplaceAllString(line, "")):
-		return `Starlark has no import. json, math, re (findall, search, match, sub, split), time and the helpers (count_by, normalize_name, table) are there already; a counter is a dict: counts[k] = counts.get(k, 0) + 1.`
+		return `Starlark has no import. json, math, re (findall, search, match, sub, split), time and the helpers (count_by, normalize_name, table) are there already; count_by(items) counts for you, or use a dict: counts[k] = counts.get(k, 0) + 1.`
+	case strings.Contains(errText, "has no .sort"):
+		return `A list has no sort method. Use sorted(xs) or sorted(xs, key=lambda x: x["id"]), which returns a new list.`
+	case strings.Contains(errText, "got for,"):
+		return `Starlark has no generator expressions. Put the comprehension in brackets: all([f(x) for x in xs]), sum([x["n"] for x in rows]).`
 	case strings.Contains(errText, "does not associate"):
 		return `Starlark has no chained comparison: write (a <= b) and (b <= c).`
 	case introspection.MatchString(errText):

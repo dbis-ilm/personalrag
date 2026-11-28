@@ -20,7 +20,7 @@ prompt that forbids inventing anything. Two kinds of task are not covered well; 
 
 `calc` is the only place Starlark runs today (`internal/agent/calc.go`): sandboxed, step limit, no files or network, data through `outputs`, the document tools as functions (`list_documents`, `extract`, …), so one script can cover every document instead of one model turn each, a per-run `state` dict, `math`, `time` and the helpers `normalize_name`, `count_by` and `table`.
 
-- [ ] Benchmark the script tools: run the agent cases of `demo/cases.yaml` with qwen3.6:27b and gemma4:12b before and after, and see whether weak models write the loop correctly; adjust `agentSystem` accordingly.
+- [ ] Benchmark, state of 2026-11-28 (`protokolle-teilnahme`, `pruefung-regeln`): glm-5.2 passes both (2:34 and 3:08 min), qwen3.6:27b passes the first (7:25 min, was 15:52) and misses the page count in the second (it answers "79–82 pages"). Still to see: gemma4:12b as agent model; qwen still calls `extract` by hand for each document before it writes the script; run `main` under the same conditions for a real before/after; check how often `check` reports a rule as violated that the thesis only fails to mention.
 - [ ] **Files from scripts.** A script builds CSV or `.ics` and the app hands the file to the UI; covers "Reuse results" under Everyday use.
 
 ## Everyday use

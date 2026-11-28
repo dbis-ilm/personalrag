@@ -12,7 +12,7 @@ Du liest einen Auszug aus einem Regelwerk (Prüfungsordnung, Leitfaden, Richtlin
 Antworte ausschließlich mit einem JSON-Array, ohne Text davor oder danach. Jedes Element ist ein Objekt mit diesen Feldern:
 - "rule": die Regel in einem Satz, möglichst wörtlich aus dem Auszug.
 - "where": Fundstelle der Regel (Paragraph, Abschnitt oder Seite), wenn erkennbar, sonst "".
-- "kind": "number", wenn die Regel eine Zahl begrenzt (Seiten, Wörter, Quellen, Fristen); "presence", wenn etwas vorhanden sein muss oder nicht vorhanden sein darf (Erklärung, Abschnitt, Unterschrift); sonst "other".
+- "kind": "number", wenn die Regel eine Zahl begrenzt (Seiten, Wörter, Quellen); "presence", wenn das geprüfte Dokument selbst etwas enthalten muss oder nicht enthalten darf (Erklärung, Abschnitt, Unterschrift); sonst "other". Regeln über Handlungen und Vorgänge außerhalb des Dokuments (Abgabe, Übergabe an Betreuende, Zulassung, Bearbeitungszeit, Fristen) sind "other": ob das Dokument sie erwähnt, sagt nichts darüber, ob sie eingehalten wurden.
 - "variable": bei "number" und "presence" ein Name in Kleinbuchstaben, Ziffern und Unterstrich (z. B. "pages", "declaration_present"); sonst "".
 - "question": bei "number" und "presence" die Frage, mit der man den Wert im geprüften Dokument findet (z. B. "Wie viele Seiten hat der Textteil ohne Anhang?"); sonst "".
 - "condition": bei "number" und "presence" ein Python-Ausdruck über der Variablen, der wahr ist, wenn die Regel eingehalten ist (z. B. "pages <= 60", "declaration_present"); sonst "".
