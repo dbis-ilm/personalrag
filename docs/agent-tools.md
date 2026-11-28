@@ -135,6 +135,8 @@ Each result has `rule`, `where`, `verdict`, `reason` and `page`:
 
 The reason names the value, page and condition, e.g. `pages: 85 (page 2); condition: pages <= 60`. `cannot tell` is not "met": read those rules yourself with `extract` or `read_document`. The reply also counts `met`, `violated` and `cannot_tell`. Intermediate model answers are cached like `extract` results.
 
+If the model's answer for part of the document cannot be read, a thing that was not found is not reported as missing but as `cannot tell`, and the reply says how many parts failed.
+
 Limits: one variable per rule; a presence rule is "violated" when the model finds nothing, so a wrong question can cause a false violation (the `reason` says "not found in any part of the document").
 
 ## `calc` and Starlark
@@ -145,13 +147,13 @@ Limits: one variable per rule; a presence rule is "violated" when the model find
 
 - No files, network, clock or imports; `time.now()` does not exist.
 - At most 10 million execution steps (an endless loop ends with "too many steps"). The step limit does not count time spent in the document tools; the run's 30 minute limit and the Stop button do.
-- A Python subset, with differences models trip over. There are no f-strings (write `"a %s" % x` or `"a {}".format(x)`), no `import` (`json`, `math`, `re`, `time` are there already), no `try`/`except`, no `is` (write `== None`), and adjacent string literals are not joined (`"a" "b"` is a syntax error, write `"a" + "b"`). A quote inside a string ends it: escape it with a backslash or use the other kind of quote, which matters for instructions that quote a heading (`instruction='Names under "Anwesend"'`). An error comes back with the line it is in and, for the usual Python habits (f-strings, `import`, `is None`, quotes in strings, names from nowhere, changing a frozen value), a hint. Enabled beyond plain Starlark: `while`, recursion, sets and top-level `for`/`if`. Available: strings, lists, dicts, comprehensions, `sorted`, `len`, `lambda`.
+- A Python subset, with differences models trip over. There are no f-strings (write `"a %s" % x` or `"a {}".format(x)`), no `import` of other modules (`import re` and the like are accepted and do nothing, since `json`, `math`, `re` and `time` are there already), no `try`/`except`, no `is` (write `== None`), and adjacent string literals are not joined (`"a" "b"` is a syntax error, write `"a" + "b"`). A quote inside a string ends it: escape it with a backslash or use the other kind of quote, which matters for instructions that quote a heading (`instruction='Names under "Anwesend"'`). An error comes back with the line it is in and, for the usual Python habits (f-strings, `import`, `is None`, chained comparisons, `isinstance`, quotes in strings, names from nowhere, changing a frozen value), a hint. Enabled beyond plain Starlark: `while`, recursion, sets and top-level `for`/`if`. Available: strings, lists, dicts, comprehensions, `sorted`, `len`, `lambda`.
 
 ### What a script sees
 
 | Name | What |
 | --- | --- |
-| `outputs` | Read-only list of all earlier tool results of the run, in call order; each a dict `{tool, input, document, text}`. For `extract`: the lines found (parts without a match left out); for `read_document`: the text; otherwise the result as JSON. Includes the calls made inside scripts |
+| `outputs` | Read-only list of all earlier tool results of the run, in call order; each a dict `{tool, input, document, document_id, text, result}`: `input` is the call's arguments as a dict (`o["input"]["document_id"]`), `document` the file name, `text` the lines found for `extract` (parts without a match left out) or the text for `read_document`, and `result` the tool's whole result as a dict (`o["result"]["parts"][0]["result"]`). Includes the calls made inside scripts |
 | `state` | A dict for the whole run that scripts can change in place; variables of earlier calls are there as well, read-only (see below) |
 | `list_collections`, `list_documents`, `search_documents`, `extract`, `check` | The tools as functions (see below) |
 | `read_document` | Likewise, unless the text is kept local |

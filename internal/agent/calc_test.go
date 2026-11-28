@@ -52,9 +52,9 @@ result = counts["Anna"]
 // retyping.
 func TestCalcOutputs(t *testing.T) {
 	nb := &notebook{}
-	nb.add("extract", `{"document_id":1}`, "protokoll-01.md", "- Anna Berger\n- Carl Dietrich")
-	nb.add("extract", `{"document_id":2}`, "protokoll-02.md", "Anna Berger\nEva Fischer")
-	nb.add("list_documents", "{}", "", `{"documents":[]}`)
+	nb.add("extract", map[string]any{"document_id": 1}, 1, "protokoll-01.md", "- Anna Berger\n- Carl Dietrich", nil)
+	nb.add("extract", map[string]any{"document_id": 2}, 2, "protokoll-02.md", "Anna Berger\nEva Fischer", nil)
+	nb.add("list_documents", struct{}{}, 0, "", `{"documents":[]}`, nil)
 	tc := &ai.ToolContext{Context: context.WithValue(context.Background(), runKey{}, nb)}
 	out, err := (&Server{}).calc(tc, CalcIn{Code: `
 counts = {}
@@ -79,11 +79,11 @@ result = counts
 }
 
 func TestResultText(t *testing.T) {
-	doc, text := resultText(ExtractOut{Document: DocumentOut{Name: "a.md"}, Parts: []ExtractPart{{Result: "x"}, {Result: rag.NothingFound}, {Result: "y"}}})
-	if doc != "a.md" || text != "x\ny" {
-		t.Fatalf("extract: %q %q", doc, text)
+	id, doc, text := resultText(ExtractOut{Document: DocumentOut{ID: 7, Name: "a.md"}, Parts: []ExtractPart{{Result: "x"}, {Result: rag.NothingFound}, {Result: "y"}}})
+	if id != 7 || doc != "a.md" || text != "x\ny" {
+		t.Fatalf("extract: %d %q %q", id, doc, text)
 	}
-	if _, text := resultText(map[string]int{"n": 1}); text != `{"n":1}` {
+	if _, _, text := resultText(map[string]int{"n": 1}); text != `{"n":1}` {
 		t.Fatalf("json: %q", text)
 	}
 }
@@ -374,6 +374,56 @@ result = p.findall("- Anna\n- Carl")`, `["Anna", "Carl"]`},
 	} {
 		if out, _ := (&Server{}).calc(tc, CalcIn{Code: c.code}); !strings.Contains(out.Error, c.want) {
 			t.Errorf("%s: %+v, want an error with %q", c.code, out, c.want)
+		}
+	}
+}
+
+// outputs has the structure models guess: the arguments as a dict, the
+// document id, the whole result.
+func TestCalcOutputsStructure(t *testing.T) {
+	nb := &notebook{}
+	in := ExtractIn{DocumentID: 7, Instruction: "Namen", Pages: "1"}
+	out := ExtractOut{Document: DocumentOut{ID: 7, Name: "p.pdf"}, Found: true, Parts: []ExtractPart{{Part: 1, Of: 1, Result: "Anna\nCarl"}}}
+	id, doc, text := resultText(out)
+	nb.add("extract", in, id, doc, text, out)
+	tc := &ai.ToolContext{Context: context.WithValue(context.Background(), runKey{}, nb)}
+	o, _ := (&Server{}).calc(tc, CalcIn{Code: `
+e = outputs[0]
+result = [e["input"]["document_id"], e["input"]["pages"], e["document_id"], e["document"], e["text"].splitlines(), e["result"]["parts"][0]["result"], e["result"]["found"]]
+`})
+	if o.Error != "" || o.Result != `[7, "1", 7, "p.pdf", ["Anna", "Carl"], "Anna\nCarl", True]` {
+		t.Fatalf("outputs: %+v", o)
+	}
+}
+
+// "import re" and the like are habits; for what is there already they do
+// nothing, anything else still fails with a hint.
+func TestCalcImports(t *testing.T) {
+	tc := &ai.ToolContext{Context: context.Background()}
+	run := func(code string) CalcOut {
+		out, _ := (&Server{}).calc(tc, CalcIn{Code: code})
+		return out
+	}
+	if out := run("import re\nimport json, math\nresult = re.findall(r\"\\d\", \"a1b2\")"); out.Result != `["1", "2"]` || out.Error != "" {
+		t.Fatalf("import of a provided module: %+v", out)
+	}
+	if out := run("import re\nimport math as m\nfrom math import floor, sqrt\ndef f(x):\n    import json\n    return floor(m.sqrt(x))\nresult = [f(17), re.search('a', 'a') != None]"); out.Result != "[4, True]" {
+		t.Fatalf("alias, from-import and import in a function: %+v", out)
+	}
+	if out := run("x = 1\nfrom collections import defaultdict"); out.Error == "" || !strings.Contains(out.Hint, "no import") || !strings.HasPrefix(out.Line, "line 2:") {
+		t.Fatalf("other imports: %+v", out)
+	}
+}
+
+func TestCalcMoreHints(t *testing.T) {
+	tc := &ai.ToolContext{Context: context.Background()}
+	for code, want := range map[string]string{
+		"result = 1 <= 2 <= 3":                       "chained comparison",
+		"result = isinstance({}, dict)":              `type(x) == "dict"`,
+		"result = hasattr({}, 'x') or callable(len)": "no isinstance",
+	} {
+		if out, _ := (&Server{}).calc(tc, CalcIn{Code: code}); !strings.Contains(out.Hint, want) {
+			t.Errorf("%s: %+v, want a hint with %q", code, out, want)
 		}
 	}
 }

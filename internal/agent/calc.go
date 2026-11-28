@@ -190,7 +190,7 @@ func (s *Server) runCalc(tc *ai.ToolContext, in CalcIn) (CalcOut, error) {
 		predeclared[name] = v
 	}
 	opts := &syntax.FileOptions{Set: true, While: true, TopLevelControl: true, GlobalReassign: true, Recursion: true}
-	globals, err := starlark.ExecFileOptions(opts, thread, "calc.star", in.Code, predeclared)
+	globals, err := starlark.ExecFileOptions(opts, thread, "calc.star", dropImports(in.Code), predeclared)
 	res := CalcOut{Output: strings.TrimSpace(out.String())}
 	if err != nil {
 		var ee *starlark.EvalError
@@ -244,10 +244,11 @@ func errorLine(code, errText string) string {
 }
 
 var (
-	fString    = regexp.MustCompile(`(^|[^A-Za-z0-9_])[fF]["']`)
-	importing  = regexp.MustCompile(`^\s*(import|from)\s`)
-	isOp       = regexp.MustCompile(`\bis\s+(not\s+)?\w`)
-	linePrefix = regexp.MustCompile(`^line \d+: `)
+	fString       = regexp.MustCompile(`(^|[^A-Za-z0-9_])[fF]["']`)
+	importing     = regexp.MustCompile(`^\s*(import|from)\s`)
+	isOp          = regexp.MustCompile(`\bis\s+(not\s+)?\w`)
+	introspection = regexp.MustCompile(`undefined: (isinstance|hasattr|getattr|setattr|callable)\b`)
+	linePrefix    = regexp.MustCompile(`^line \d+: `)
 )
 
 // errorHint explains the mistakes models make most in calc scripts, from
@@ -259,6 +260,10 @@ func errorHint(errText, line string) string {
 		return `Starlark has no f-strings. Build the text with "text %s" % value, "text {}".format(value) or "text " + str(value).`
 	case importing.MatchString(linePrefix.ReplaceAllString(line, "")):
 		return `Starlark has no import. json, math, re (findall, search, match, sub, split), time and the helpers (count_by, normalize_name, table) are there already; a counter is a dict: counts[k] = counts.get(k, 0) + 1.`
+	case strings.Contains(errText, "does not associate"):
+		return `Starlark has no chained comparison: write (a <= b) and (b <= c).`
+	case introspection.MatchString(errText):
+		return `There is no isinstance, hasattr or getattr. type(x) returns a string: type(x) == "dict", "list", "string", "int"; test a key with "k" in d.`
 	case strings.Contains(errText, "got is,") || (strings.Contains(errText, "want ':'") && isOp.MatchString(line)):
 		return `Starlark has no "is": write x == None, x != None, or just "if x:".`
 	case strings.Contains(errText, "frozen"):
@@ -269,4 +274,42 @@ func errorHint(errText, line string) string {
 		return `A quote inside a string ends it. Escape it with a backslash, use the other kind of quote for the string, or leave the quotes out; also check for a missing comma.`
 	}
 	return ""
+}
+
+var (
+	importLine = regexp.MustCompile(`(?m)^([ \t]*)import[ \t]+(\w+(?:[ \t]*,[ \t]*\w+)*)(?:[ \t]+as[ \t]+(\w+))?[ \t]*$`)
+	fromLine   = regexp.MustCompile(`(?m)^([ \t]*)from[ \t]+(\w+)[ \t]+import[ \t]+(\w+(?:[ \t]*,[ \t]*\w+)*)[ \t]*$`)
+)
+
+// dropImports makes "import re" and "from math import floor" work for the
+// modules that are there already (models write them out of habit): the line
+// becomes a no-op or an assignment, so line numbers stay. Any other import
+// is left to fail with its hint.
+func dropImports(code string) string {
+	provided := func(m string) bool { return m == "json" || m == "math" || m == "re" || m == "time" }
+	code = importLine.ReplaceAllStringFunc(code, func(line string) string {
+		m := importLine.FindStringSubmatch(line)
+		names := strings.Split(strings.ReplaceAll(m[2], " ", ""), ",")
+		for _, n := range names {
+			if !provided(n) {
+				return line
+			}
+		}
+		if m[3] != "" && len(names) == 1 && m[3] != names[0] {
+			return m[1] + m[3] + " = " + names[0]
+		}
+		return m[1] + "pass"
+	})
+	return fromLine.ReplaceAllStringFunc(code, func(line string) string {
+		m := fromLine.FindStringSubmatch(line)
+		if !provided(m[2]) {
+			return line
+		}
+		var assigns []string
+		for _, name := range strings.Split(m[3], ",") {
+			name = strings.TrimSpace(name)
+			assigns = append(assigns, name+" = "+m[2]+"."+name)
+		}
+		return m[1] + strings.Join(assigns, "; ")
+	})
 }
