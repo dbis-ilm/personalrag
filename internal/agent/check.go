@@ -118,7 +118,7 @@ func (s *Server) check(ctx context.Context, in CheckIn) (CheckOut, outcome, erro
 			asked = append(asked, r)
 		}
 	}
-	facts, err := s.collectFacts(ctx, doc.ID, filepath.Base(doc.Path), asked, askyourdocs.SplitText(docText, extractPartChars))
+	facts, unreadable, err := s.collectFacts(ctx, doc.ID, filepath.Base(doc.Path), asked, askyourdocs.SplitText(docText, extractPartChars))
 	if err != nil {
 		return CheckOut{}, outcome{}, err
 	}
@@ -126,7 +126,7 @@ func (s *Server) check(ctx context.Context, in CheckIn) (CheckOut, outcome, erro
 	for _, r := range rules {
 		res := RuleResult{Rule: r.Rule, Where: r.Where}
 		if r.checkable() {
-			res.Verdict, res.Reason, res.Page = evaluate(r, facts[r.Variable])
+			res.Verdict, res.Reason, res.Page = evaluate(r, facts[r.Variable], unreadable)
 		} else {
 			res.Verdict, res.Reason = verdictCannotTell, "not a rule with a number or something that must be present; check it by reading the document"
 		}
@@ -142,6 +142,9 @@ func (s *Server) check(ctx context.Context, in CheckIn) (CheckOut, outcome, erro
 	}
 	if len(rules) == 0 {
 		out.Note = strings.TrimSpace(out.Note + " No checkable rules found in the rule document.")
+	}
+	if unreadable > 0 {
+		out.Note = strings.TrimSpace(fmt.Sprintf("%s For %d parts of the document the model's answer could not be read.", out.Note, unreadable))
 	}
 	sum := fmt.Sprintf("%s against %s: %d met, %d violated, %d cannot tell", filepath.Base(doc.Path), filepath.Base(ref.Path), out.Met, out.Violated, out.CannotTell)
 	return out, outcome{summary: sum}, nil
@@ -178,10 +181,12 @@ func (s *Server) collectRules(ctx context.Context, refID int64, name, scope stri
 }
 
 // collectFacts asks, part by part, for the values of the rules' variables.
-func (s *Server) collectFacts(ctx context.Context, docID int64, name string, rules []checkRule, parts []string) (map[string][]fact, error) {
-	facts := map[string][]fact{}
+// unreadable counts the parts whose answer could not be read at all: what
+// is missing from those may be in them.
+func (s *Server) collectFacts(ctx context.Context, docID int64, name string, rules []checkRule, parts []string) (facts map[string][]fact, unreadable int, err error) {
+	facts = map[string][]fact{}
 	if len(rules) == 0 {
-		return facts, nil
+		return facts, 0, nil
 	}
 	var qs strings.Builder
 	for _, r := range rules {
@@ -194,24 +199,49 @@ func (s *Server) collectFacts(ctx context.Context, docID int64, name string, rul
 			return s.eng.CheckFactsPart(ctx, questions, name, label, p)
 		})
 		if err != nil {
-			return nil, fmt.Errorf("document, part %d: %w", i+1, err)
+			return nil, 0, fmt.Errorf("document, part %d: %w", i+1, err)
 		}
-		var got map[string]struct {
-			Value any `json:"value"`
-			Page  any `json:"page"`
-		}
-		if err := parseJSON(raw, '{', '}', &got); err != nil {
+		got, err := parseFacts(raw)
+		if err != nil {
 			slog.Warn("agent: check: facts not readable", "part", i+1, "err", err)
+			unreadable++
 			continue
 		}
 		for _, r := range rules {
-			if g, ok := got[r.Variable]; ok && g.Value != nil {
-				page := ""
-				if g.Page != nil {
-					page = strings.Trim(fmt.Sprint(g.Page), " ")
-				}
-				facts[r.Variable] = append(facts[r.Variable], fact{value: g.Value, page: page})
+			if f, ok := got[r.Variable]; ok {
+				facts[r.Variable] = append(facts[r.Variable], f)
 			}
+		}
+	}
+	return facts, unreadable, nil
+}
+
+// parseFacts reads the model's answer: an object from variable to
+// {"value": ..., "page": ...}. A bare value ("pages": 85) is accepted too,
+// and one entry that does not fit does not spoil the others. A null value
+// means nothing found and is left out.
+func parseFacts(raw string) (map[string]fact, error) {
+	var got map[string]json.RawMessage
+	if err := parseJSON(raw, '{', '}', &got); err != nil {
+		return nil, err
+	}
+	facts := map[string]fact{}
+	for name, r := range got {
+		var obj struct {
+			Value any `json:"value"`
+			Page  any `json:"page"`
+		}
+		var f fact
+		if err := json.Unmarshal(r, &obj); err == nil {
+			f.value = obj.Value
+			if obj.Page != nil {
+				f.page = strings.TrimSpace(fmt.Sprint(obj.Page))
+			}
+		} else if err := json.Unmarshal(r, &f.value); err != nil {
+			continue
+		}
+		if f.value != nil {
+			facts[name] = f
 		}
 	}
 	return facts, nil
@@ -220,8 +250,9 @@ func (s *Server) collectFacts(ctx context.Context, docID int64, name string, rul
 // evaluate decides a rule from the values found for its variable. A number
 // rule is met or violated if the condition says so for every value found;
 // different verdicts for different values, or no number, are "cannot tell".
-// A presence rule with nothing found is violated: the thing is not there.
-func evaluate(r checkRule, found []fact) (verdict, reason, page string) {
+// A presence rule with nothing found is violated: the thing is not there,
+// unless parts of the document could not be read.
+func evaluate(r checkRule, found []fact, unreadable int) (verdict, reason, page string) {
 	var values []starlark.Value
 	var shown, pages []string
 	for _, f := range found {
@@ -234,6 +265,9 @@ func evaluate(r checkRule, found []fact) (verdict, reason, page string) {
 		pages = append(pages, f.page)
 	}
 	if r.Kind == "presence" {
+		if len(values) == 0 && unreadable > 0 {
+			return verdictCannotTell, fmt.Sprintf("not found, but %d parts of the document could not be read, so it may be there", unreadable), ""
+		}
 		if len(values) == 0 {
 			values, shown, pages = []starlark.Value{starlark.False}, []string{"not found in any part of the document"}, []string{""}
 		} else {

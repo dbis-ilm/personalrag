@@ -141,7 +141,7 @@ func TestEvaluate(t *testing.T) {
 		{"forbidden item present", checkRule{Kind: "presence", Variable: "watermark", Question: "q", Condition: "not watermark"}, []fact{{value: true}}, verdictViolated},
 		{"forbidden item absent", checkRule{Kind: "presence", Variable: "watermark", Question: "q", Condition: "not watermark"}, nil, verdictMet},
 	} {
-		if got, reason, _ := evaluate(c.rule, c.found); got != c.want {
+		if got, reason, _ := evaluate(c.rule, c.found, 0); got != c.want {
 			t.Errorf("%s: %s (%s), want %s", c.name, got, reason, c.want)
 		}
 	}
@@ -158,5 +158,35 @@ func TestParseJSON(t *testing.T) {
 	}
 	if err := parseJSON("keine Regeln", '[', ']', &rules); err == nil {
 		t.Error("text without JSON accepted")
+	}
+}
+
+// A bare value, a null and an entry that does not fit do not spoil the
+// other facts; an answer that is no JSON is an error.
+func TestParseFacts(t *testing.T) {
+	got, err := parseFacts("```json\n{\"pages\": {\"value\": 85, \"page\": 2}, \"sources\": 12, \"declaration\": {\"value\": null, \"page\": \"\"}, \"style\": [1], \"title\": \"Datenbanken\"}\n```")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["pages"].value != 85.0 || got["pages"].page != "2" || got["sources"].value != 12.0 || got["title"].value != "Datenbanken" {
+		t.Fatalf("facts: %+v", got)
+	}
+	if _, ok := got["declaration"]; ok {
+		t.Fatal("null is a fact")
+	}
+	if _, err := parseFacts("keine Angaben"); err == nil {
+		t.Fatal("text without JSON accepted")
+	}
+}
+
+// With parts of the document unreadable, a thing not found is not proof
+// that it is missing.
+func TestEvaluateUnreadable(t *testing.T) {
+	r := checkRule{Kind: "presence", Variable: "declaration", Question: "q", Condition: "declaration"}
+	if got, reason, _ := evaluate(r, nil, 2); got != verdictCannotTell || !strings.Contains(reason, "2 parts") {
+		t.Fatalf("%s: %s", got, reason)
+	}
+	if got, _, _ := evaluate(r, []fact{{value: true}}, 2); got != verdictMet {
+		t.Fatalf("found despite unreadable parts: %s", got)
 	}
 }
