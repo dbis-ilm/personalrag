@@ -30,6 +30,7 @@ type CalcOut struct {
 	Result string `json:"result,omitempty"`
 	Error  string `json:"error,omitempty"`
 	Line   string `json:"line,omitempty" jsonschema:"the line of the code the error points to"`
+	Hint   string `json:"hint,omitempty" jsonschema:"how to fix a common mistake"`
 }
 
 // scriptToolNames are the document tools a calc script can call, as
@@ -190,6 +191,7 @@ func (s *Server) runCalc(tc *ai.ToolContext, in CalcIn) (CalcOut, error) {
 			res.Error = err.Error()
 		}
 		res.Line = errorLine(in.Code, res.Error)
+		res.Hint = syntaxHint(res.Error, res.Line)
 		return res, nil
 	}
 	if v, ok := globals["result"]; ok {
@@ -220,4 +222,19 @@ func errorLine(code, errText string) string {
 		text = string(r[:160]) + "…"
 	}
 	return fmt.Sprintf("line %d: %s", n, text)
+}
+
+var fString = regexp.MustCompile(`(^|[^A-Za-z0-9_])[fF]["']`)
+
+// syntaxHint explains the two syntax errors models make most, from Python
+// habits: f-strings, which Starlark does not have, and a quote inside a
+// string that ends it early.
+func syntaxHint(errText, line string) string {
+	switch {
+	case fString.MatchString(line):
+		return `Starlark has no f-strings. Build the text with "text %s" % value, "text {}".format(value) or "text " + str(value).`
+	case strings.Contains(errText, "want ','") || strings.Contains(errText, "want ')'"):
+		return `A quote inside a string ends it. Escape it with a backslash, use the other kind of quote for the string, or leave the quotes out; also check for a missing comma.`
+	}
+	return ""
 }

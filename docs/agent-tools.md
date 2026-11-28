@@ -145,7 +145,7 @@ Limits: one variable per rule; a presence rule is "violated" when the model find
 
 - No files, network, clock or imports; `time.now()` does not exist.
 - At most 10 million execution steps (an endless loop ends with "too many steps"). The step limit does not count time spent in the document tools; the run's 30 minute limit and the Stop button do.
-- A Python subset, with differences models trip over: adjacent string literals are not joined (`"a" "b"` is a syntax error, write `"a" + "b"`), and quotes inside a string need a backslash or the other quote type. Enabled beyond plain Starlark: `while`, recursion, sets and top-level `for`/`if`. Available: strings, lists, dicts, comprehensions, `sorted`, `len`, `lambda`.
+- A Python subset, with differences models trip over. There are no f-strings (write `"a %s" % x` or `"a {}".format(x)`), no `import`, no `try`/`except`, and adjacent string literals are not joined (`"a" "b"` is a syntax error, write `"a" + "b"`). A quote inside a string ends it: escape it with a backslash or use the other kind of quote, which matters for instructions that quote a heading (`instruction='Names under "Anwesend"'`). An error comes back with the line it is in and, for these two mistakes, a hint. Enabled beyond plain Starlark: `while`, recursion, sets and top-level `for`/`if`. Available: strings, lists, dicts, comprehensions, `sorted`, `len`, `lambda`.
 
 ### What a script sees
 

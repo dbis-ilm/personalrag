@@ -272,3 +272,19 @@ func TestCalcErrorLine(t *testing.T) {
 		t.Fatalf("runtime error: %+v", out)
 	}
 }
+
+func TestCalcHints(t *testing.T) {
+	tc := &ai.ToolContext{Context: context.Background()}
+	// What the benchmark showed: an f-string, and a quote inside the string.
+	out, _ := (&Server{}).calc(tc, CalcIn{Code: "did = 1\nprint(f\"Fehler bei {did}\")"})
+	if out.Error == "" || !strings.Contains(out.Hint, "no f-strings") || !strings.HasPrefix(out.Line, "line 2:") {
+		t.Fatalf("f-string: %+v", out)
+	}
+	out, _ = (&Server{}).calc(tc, CalcIn{Code: "r = extract(document_id=1, instruction=\"Namen unter „Teilnehmer:\" bis Gäste\")"})
+	if !strings.Contains(out.Hint, "A quote inside a string") {
+		t.Fatalf("quote in a string: %+v", out)
+	}
+	if out, _ = (&Server{}).calc(tc, CalcIn{Code: "result = 1 +"}); out.Error == "" || out.Hint != "" {
+		t.Fatalf("other errors get no hint: %+v", out)
+	}
+}
