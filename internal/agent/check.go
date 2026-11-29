@@ -43,6 +43,7 @@ type RuleResult struct {
 	Verdict string `json:"verdict" jsonschema:"met, violated, or cannot tell when the rule is no number or presence rule or its value was not found"`
 	Reason  string `json:"reason"`
 	Page    string `json:"page,omitempty" jsonschema:"page of the checked document where the value was found"`
+	Judged  bool   `json:"judged,omitempty" jsonschema:"true when the local model judged the rule by reading, backed by a quote from the document; false when the rule was evaluated in code"`
 }
 
 type CheckOut struct {
@@ -110,24 +111,38 @@ func (s *Server) check(ctx context.Context, in CheckIn) (CheckOut, outcome, erro
 	if err != nil {
 		return CheckOut{}, outcome{}, err
 	}
-	var asked []checkRule
+	var asked, read []checkRule
 	seen := map[string]bool{}
 	for _, r := range rules {
 		if r.checkable() && !seen[r.Variable] {
 			seen[r.Variable] = true
 			asked = append(asked, r)
 		}
+		if r.judgeable() {
+			read = append(read, r)
+		}
 	}
-	facts, unreadable, err := s.collectFacts(ctx, doc.ID, filepath.Base(doc.Path), asked, askyourdocs.SplitText(docText, extractPartChars))
+	docParts := askyourdocs.SplitText(docText, extractPartChars)
+	facts, unreadable, err := s.collectFacts(ctx, doc.ID, filepath.Base(doc.Path), asked, docParts)
 	if err != nil {
 		return CheckOut{}, outcome{}, err
 	}
+	opinions, unreadJudge, err := s.collectOpinions(ctx, doc.ID, filepath.Base(doc.Path), read, docParts)
+	if err != nil {
+		return CheckOut{}, outcome{}, err
+	}
+	judged := 0
 
 	for _, r := range rules {
 		res := RuleResult{Rule: r.Rule, Where: r.Where}
-		if r.checkable() {
+		switch {
+		case r.checkable():
 			res.Verdict, res.Reason, res.Page = evaluate(r, facts[r.Variable], unreadable)
-		} else {
+		case r.judgeable():
+			judged++
+			res.Judged = true
+			res.Verdict, res.Reason, res.Page = judge(opinions[fmt.Sprintf("r%d", judged)], unreadJudge)
+		default:
 			res.Verdict, res.Reason = verdictCannotTell, "not a rule with a number or something that must be present; check it by reading the document"
 		}
 		switch res.Verdict {
@@ -143,8 +158,8 @@ func (s *Server) check(ctx context.Context, in CheckIn) (CheckOut, outcome, erro
 	if len(rules) == 0 {
 		out.Note = strings.TrimSpace(out.Note + " No checkable rules found in the rule document.")
 	}
-	if unreadable > 0 {
-		out.Note = strings.TrimSpace(fmt.Sprintf("%s For %d parts of the document the model's answer could not be read.", out.Note, unreadable))
+	if n := max(unreadable, unreadJudge); n > 0 {
+		out.Note = strings.TrimSpace(fmt.Sprintf("%s For %d parts of the document the model's answer could not be read.", out.Note, n))
 	}
 	sum := fmt.Sprintf("%s against %s: %d met, %d violated, %d cannot tell", filepath.Base(doc.Path), filepath.Base(ref.Path), out.Met, out.Violated, out.CannotTell)
 	if v := violatedRules(out.Results); v != "" {
@@ -160,7 +175,7 @@ func (s *Server) collectRules(ctx context.Context, refID int64, name, scope stri
 	seen := map[string]bool{}
 	for i, p := range parts {
 		label := fmt.Sprintf("Teil %d von %d", i+1, len(parts))
-		raw, _, err := s.modelPart(ctx, extractKey(s.eng.ModelName(), "check_rules\n"+scope, p), refID, func(ctx context.Context) (string, error) {
+		raw, _, err := s.modelPart(ctx, extractKey(s.eng.ModelName(), "check_rules/4\n"+scope, p), refID, func(ctx context.Context) (string, error) {
 			return s.eng.CheckRulesPart(ctx, scope, name, label, p)
 		})
 		if err != nil {

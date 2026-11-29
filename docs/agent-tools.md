@@ -55,12 +55,12 @@ All other rules (structure, abstracts, citation style, language, figure captions
 | --- | --- | --- |
 | Client | OpenCode, Claude Desktop, Claude Code, Cursor, … | The agent model chosen under Settings › Models |
 | Collections | Only those shared under **Agents** | All collections |
-| Tools | `list_collections`, `list_documents`, `read_document`, `search_documents`, `extract`, `check` | the same, plus `calc` |
+| Tools | `list_collections`, `list_documents`, `read_document`, `search_documents`, `extract`, `generate`, `check` | the same, plus `calc` |
 | Log | Access log in the app, client name per call | Access log (client "PersonalRAG Agent") and live steps in the chat |
 
 All tools are read-only. A document of a collection that is not shared is reported as "not found", not as forbidden, so agents learn nothing about it.
 
-"Document text stays on this computer" (in-app agent): the agent gets no `read_document`, and `search_documents` returns where passages are (document, pages, section) without their text. Text is read only by `extract` and `check`, i.e. by the local answer model, and only their results reach the agent model.
+"Document text stays on this computer" (in-app agent): the agent gets no `read_document`, and `search_documents` returns where passages are (document, pages, section) without their text. Text is read only by `extract`, `generate` and `check`, i.e. by the local answer model, and only their results reach the agent model.
 
 ## Tools
 
@@ -108,6 +108,17 @@ Applies an instruction to one document with the user's local model and returns o
 
 Long documents are cut into parts of about 12 000 characters; the result has one entry per part (`part`, `of`, `result`, `cached`). A part without a match answers `(nothing found)`. Results are cached per model, instruction and part text, so a repeated call is free. A part that has been sent to the model is finished and cached even if the client gives up.
 
+### `generate`
+
+Creates content from one document with the user's local model: exam questions, a summary, an explanation. Unlike `extract` it may write, but only on the document's text; the prompt asks for page references (`(S. 3)`, from the `[Page n]` markers) and marks everything not in the text with "Ergänzung:". Document text and injection protection are as for `extract`. With "Document text stays on this computer" it is the way to get exam questions at all, since the agent cannot read the text itself.
+
+| Parameter | Meaning |
+| --- | --- |
+| `document_id`, `task` | What to create, e.g. "Schreibe fünf Prüfungsfragen zu Kapitel 3, mit Musterantwort" |
+| `pages` | Only these pages, e.g. one chapter |
+
+The result has one entry per part like `extract`. Parts are handled one by one, so a summary of a long document comes as one summary per part; ask per chapter (`pages`) for a coherent result. Results are cached under their own key (model, task, part text), separate from `extract`.
+
 ### `check`
 
 Checks one document against the rules of another, e.g. a thesis against examination regulations. Hybrid: the model reads, code decides.
@@ -123,7 +134,8 @@ Steps:
 
 1. **Rules.** The local model reads the rule document part by part and lists the rules that can be checked, each as `{rule, where, kind, variable, question, condition}`: `kind` is `number` (a limit on pages, sources, words, …), `presence` (something must be there, or must not) or `other`; `condition` is an expression over `variable` that is true when the rule is met, e.g. `pages <= 60`.
 2. **Facts.** The model looks for the answers to the questions in the checked document, part by part, with the page where it found them.
-3. **Verdict.** The condition is evaluated as Starlark with the value found. The model never says "met" or "violated".
+3. **Verdict.** The condition is evaluated as Starlark with the value found. The model never says "met" or "violated" for these rules.
+4. **Reading rules.** Rules about content or form without a number (style, language, structure, citation style; `kind` `content`) are judged by the model, part by part, with a quote from the document. A judgement counts only if the quote is really in that part of the document (checked in code, page taken from the `[Page n]` marker); otherwise it is dropped. `violated` needs a quote that shows the breach itself, never just something missing from a part. Quotes for and against give `cannot tell`, as does no quote at all. These results have `judged: true`.
 
 Each result has `rule`, `where`, `verdict`, `reason` and `page`:
 
@@ -131,13 +143,13 @@ Each result has `rule`, `where`, `verdict`, `reason` and `page`:
 | --- | --- |
 | `met` | The condition is true for every value found |
 | `violated` | The condition is false for every value found; or a required item (`presence`) was found in no part |
-| `cannot tell` | `other` rules (style, language, structure); no value found for a number; values that disagree; a condition that cannot be evaluated |
+| `cannot tell` | `other` rules (actions outside the document: submission, deadlines); `content` rules without a verified quote or with quotes in both directions; no value found for a number; values that disagree; a condition that cannot be evaluated |
 
-The reason names the value, page and condition, e.g. `pages: 85 (page 2); condition: pages <= 60`. `cannot tell` is not "met": read those rules yourself with `extract` or `read_document`. The reply also counts `met`, `violated` and `cannot_tell`. Intermediate model answers are cached like `extract` results.
+The reason names the value, page and condition, e.g. `pages: 85 (page 2); condition: pages <= 60`. `cannot tell` is not "met": read those rules yourself with `extract` or `read_document`. A judged rule shows its quote in the reason (`judged by the model, quote checked: "…" (page 4): …`); the quote shows what the model relied on, not that the whole document follows the rule. The reply also counts `met`, `violated` and `cannot_tell`. Intermediate model answers are cached like `extract` results.
 
 If the model's answer for part of the document cannot be read, a thing that was not found is not reported as missing but as `cannot tell`, and the reply says how many parts failed.
 
-Limits: one variable per rule; a presence rule is "violated" when the model finds nothing, so a wrong question can cause a false violation (the `reason` says "not found in any part of the document").
+Limits: one variable per rule; a judged `met` rests on the quotes found in the parts the model saw, so a rule that must hold everywhere ("no colloquial language") can be reported met from one clean passage; the reason shows which one; a presence rule is "violated" when the model finds nothing, so a wrong question can cause a false violation (the `reason` says "not found in any part of the document").
 
 ## `calc` and Starlark
 
@@ -155,7 +167,7 @@ Limits: one variable per rule; a presence rule is "violated" when the model find
 | --- | --- |
 | `outputs` | Read-only list of all earlier tool results of the run, in call order; each a dict `{tool, input, document, document_id, text, result}`: `input` is the call's arguments as a dict (`o["input"]["document_id"]`), `document` the file name, `text` the lines found for `extract` (parts without a match left out) or the text for `read_document`, and `result` the tool's whole result as a dict (`o["result"]["parts"][0]["result"]`). Includes the calls made inside scripts |
 | `state` | A dict for the whole run that scripts can change in place; variables of earlier calls are there as well, read-only (see below) |
-| `list_collections`, `list_documents`, `search_documents`, `extract`, `check` | The tools as functions (see below) |
+| `list_collections`, `list_documents`, `search_documents`, `extract`, `generate`, `check` | The tools as functions (see below) |
 | `read_document` | Likewise, unless the text is kept local |
 | `json` | `json.encode`, `json.decode` |
 | `math` | Starlark's math module (`floor`, `sqrt`, …) |
