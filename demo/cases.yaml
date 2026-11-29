@@ -130,6 +130,41 @@ cases:
     - angebot-36-kampagnenmanager.pdf
     - angebot-40-teamassistenz.pdf
   note: Nine offers, worded Dienstwagen, Firmenwagen or Dienstfahrzeug; offer 19 mentions it only on page 2. Distractors offer bike leasing, tickets or parking. Use "show more" until all are found.
+- id: angebote-dienstwagen-agent
+  folder: angebote
+  mode: agent
+  question: Prüfe alle Vertragsangebote und nenne mir nur die, in denen ein Dienstwagen angeboten wird. Gib für jedes zutreffende Angebot den Dateinamen an.
+  expect:
+    concepts:
+    - - angebot-02-senior-texterin
+    - - angebot-07-grafikdesignerin
+    - - angebot-11-mediaplanerin
+    - - angebot-16-creative-director
+    - - angebot-19-seo-spezialistin
+    - - angebot-24-videoredakteur
+    - - angebot-28-personalreferentin
+    - - angebot-33-redakteur
+    - - angebot-37-lektorin
+    min_concepts: 9
+    excludes:
+    - angebot-03-junior-texter
+    - angebot-05-projektmanagerin
+    - angebot-06-kundenberater
+    - angebot-08-motion-designer
+    - angebot-09-ux-designerin
+    - angebot-10-frontend-entwickler
+    - angebot-14-eventmanager
+    - angebot-17-account-director
+    - angebot-18-werbetexter
+    - angebot-22-produktionsleiter
+    - angebot-26-office-managerin
+    - angebot-29-it-administrator
+    - angebot-30-junior-art-director
+    - angebot-32-markenberaterin
+    - angebot-34-konzepterin
+    - angebot-36-kampagnenmanager
+    - angebot-40-teamassistenz
+  note: "The same nine offers as angebote-dienstwagen, as a task over all 40 documents: one by one that is 40 reads or extractions (the in-app agent stops after 60 model turns), in a calc script one tool call. A listed offer with only bike leasing, a ticket or parking fails the case."
 - id: angebote-dienstwagen-suche
   folder: angebote
   mode: search

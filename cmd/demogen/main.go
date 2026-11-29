@@ -163,6 +163,13 @@ func buildCases(ss []session, offers []offer) Cases {
 			Note:     fmt.Sprintf("Nine offers, worded Dienstwagen, Firmenwagen or Dienstfahrzeug; offer %d mentions it only on page 2. Distractors offer bike leasing, tickets or parking. Use \"show more\" until all are found.", lateCar),
 		},
 		{
+			ID: "angebote-dienstwagen-agent", Folder: "angebote", Mode: "agent",
+			Question: "Prüfe alle Vertragsangebote und nenne mir nur die, in denen ein Dienstwagen angeboten wird. Gib für jedes zutreffende Angebot den Dateinamen an.",
+			Expect:   Expect{Concepts: stems(hits), MinConcepts: len(hits), Excludes: stemTerms(lookalike)},
+			Note: "The same nine offers as angebote-dienstwagen, as a task over all 40 documents: one by one that is 40 reads or extractions (the in-app agent stops after 60 model turns), in a calc script one tool call. " +
+				"A listed offer with only bike leasing, a ticket or parking fails the case.",
+		},
+		{
 			ID: "angebote-dienstwagen-suche", Folder: "angebote", Mode: "search",
 			Question: "Dienstwagen",
 			Expect:   Expect{Documents: hits, Distractors: lookalike},
@@ -213,3 +220,22 @@ func buildCases(ss []session, offers []offer) Cases {
 }
 
 func lastName(name string) string { return name[strings.LastIndex(name, " ")+1:] }
+
+// stems are the file names without ".pdf", each as one concept: an answer
+// names an offer by its file name, with or without the extension.
+func stems(files []string) [][]string {
+	out := make([][]string, len(files))
+	for i, f := range files {
+		out[i] = []string{strings.TrimSuffix(f, ".pdf")}
+	}
+	return out
+}
+
+// stemTerms are the file names without ".pdf", for terms that must not occur.
+func stemTerms(files []string) []string {
+	out := make([]string, len(files))
+	for i, f := range files {
+		out[i] = strings.TrimSuffix(f, ".pdf")
+	}
+	return out
+}
