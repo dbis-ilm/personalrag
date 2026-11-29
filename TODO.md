@@ -53,7 +53,6 @@ What would make the app useful day to day, in order of benefit.
 - [ ] Sign and notarise the macOS app (Apple Developer ID); sign the Windows installer.
 - [ ] Update check, later automatic updates (Sparkle / WinSparkle) once the packages are signed.
 - [ ] Move GitHub Actions to versions running on Node.js 24 (checkout, setup-go, setup-node, artifacts).
-- [ ] Test on Windows hardware (M1 milestone).
 
 ## Ideas
 
