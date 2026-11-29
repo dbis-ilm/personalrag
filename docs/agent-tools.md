@@ -237,7 +237,7 @@ result = count_by([n for n in names if n])
 
 ## Guidance the agent gets
 
-The in-app agent's system prompt (`agentSystem` in `loop.go`) and the MCP server's instructions (`instructions` in `agent.go`) tell the model: for "all", counts and tables cover every document and count in code; try an extraction on one or two documents first and limit the rest with `pages` or `stop_after_match`; clean results before counting (`normalize_name`); for many documents write one `calc` script with a loop; use `check` for rules and read what it reports as "cannot tell"; name the documents behind an answer and say what could not be read. Changing a tool's behaviour usually means changing this text, too.
+The in-app agent's system prompt (`agentSystem` in `loop.go`) and the MCP server's instructions (`instructions` in `agent.go`) tell the model: for "all", counts and tables cover every document and count in code; try an extraction on one or two documents first and limit the rest with `pages` or `stop_after_match`; clean results before counting (`normalize_name`); for many documents write one `calc` script with a loop; use `check` for rules, read what it reports as "cannot tell", and report every rule in one table without turning "cannot tell" into "violated" or counting a consequence of another violation as one of its own; name the documents behind an answer and say what could not be read. Changing a tool's behaviour usually means changing this text, too.
 
 ## Safety
 
