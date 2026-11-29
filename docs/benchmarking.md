@@ -128,7 +128,7 @@ Each table is one run of the same commit and settings; the date is the day the l
 
 ### 2026-11-29: the new cases
 
-Commit `203ed3e` (branch `feat/generate-check-judge`) plus the cases of the change that added this page. Answer model `ollama/gemma4:12b-mlx` for all rows, agent models `ollama/gemma4:12b-mlx` and `ollama/qwen3.8:27b-mlx` (one run, 25 minutes in total) and `gpustack/glm-5.2` (a second run of the `unterlagen` and `skript-*` agent cases, 3 minutes; its four `unterlagen` answer and search cases with gemma were ✓ again, in 0 to 10 s). The logs are kept outside the repository.
+Commit `203ed3e` (branch `feat/generate-check-judge`) plus the cases of the change that added this page. Answer model `ollama/gemma4:12b-mlx` for all rows, agent models `ollama/gemma4:12b-mlx` and `ollama/qwen3.8:27b-mlx` (one run, 25 minutes in total) and `gpustack/glm-5.2` (two runs of the `unterlagen` and `skript-*` agent cases, 3 minutes each; its four `unterlagen` answer and search cases with gemma were ✓ both times, in 0 to 10 s). The logs are kept outside the repository.
 
 **Answer and search** (answer model gemma4:12b-mlx)
 
@@ -154,6 +154,8 @@ Commit `203ed3e` (branch `feat/generate-check-judge`) plus the cases of the chan
 | `skript-pruefungsfragen-optimierung` (text local) | ✓ 1:01, 6/8 terms, 1 `generate` | ✓ 3:16, 5/8 terms, 2 `generate` | ✓ 0:39, 6/8 terms, 1 `extract`, 1 `generate` |
 | `skript-erklaerung-2pl` | ✓ 0:36, 5/5 terms, no `generate` | ✓ 2:38, 5/5 terms, 1 `generate` | ✓ 0:40, 5/5 terms, 1 `generate` |
 
+Second run of glm-5.2, same day: all six agent cases ✓ again, in 22, 33, 26, 17, 37 and 34 s, with the same tools.
+
 What the failures were (answers read):
 
 - `unterlagen-fixkosten`, gemma4:12b-mlx: reported 13.974,78 € instead of 13.831,98 €. The rent, phone, insurance and gym amounts are right; for electricity it added the base price (11,90 €) to the monthly advance of 78 €, which already covers it. A reasoning error of the model, not of the case.
@@ -176,8 +178,15 @@ Answer model `ollama/gemma4:12b-mlx`, commit `fc36155` (PR #24), one run each. T
 |---|---|---|---|
 | qwen3.8:27b-mlx | ✓ | 8:01 | 3/3 terms, 19 steps, 3 `calc`; called `check` once, with the regulations only |
 | gemma4:12b-mlx | ✗ | 0:31 | 2/3 terms, "81 pages" missing; 3 steps |
+| glm-5.2 (GPUStack) | ✗ | 1:57 | 2/3 terms, "81 pages" missing (it says 79); 9 steps, 1 `calc`; called `check` for the regulations and for the guide |
 
-Neither agent called `check` for the guide, the rules about structure, abstracts and figures come from reading. Qwen reported "Quellcode als Archiv" as "unklar" and gemma as "nicht prüfbar", not as violated.
+Qwen and gemma did not call `check` for the guide; their answers on structure, abstracts and figures come from reading. glm-5.2 called it for both rule documents (40 s and 52 s) and used the results.
+
+What the glm-5.2 answer shows:
+
+- The three real violations are all in it, and none of the rules about structure, abstract, citation style, language or figure captions is reported as violated. The length is wrong, though: `check` reported 79 pages for the limit of 60 (the model read the start of the last chapter from the table of contents as the end), so the case fails on its "81 or 85" term. The violation itself is right. Gemma's `check` runs gave 79, 82 and 81, glm-5.2's 85 and 81: the page count taken from the table of contents varies from run to run.
+- The agent added a fourth violation, "no mention of generative AI", as a consequence of the missing declaration. `check` had reported the rule as "cannot tell"; the answer turned it into "violated". The summary table claims "0 not determinable", although the rule about handing over the source code as an archive is not in the answer at all.
+- Qwen and gemma reported "Quellcode als Archiv" as unclear and not checkable, not as violated. Qwen reported "Quellcode als Archiv" as "unklar" and gemma as "nicht prüfbar", not as violated.
 
 ### 2026-11-29: `check` alone (`TestCheckBench`)
 

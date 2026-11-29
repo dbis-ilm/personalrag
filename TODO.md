@@ -11,6 +11,7 @@ prompt that forbids inventing anything. Rules without a number or a required ite
 - [ ] Lower priority: `query_document(document_id, question, pages?)`, a discursive answer about one document with page references. The answer mode with a collection in scope covers most of it.
 - [ ] Later: stream long `generate` results (MCP progress notifications).
 - [ ] Store agent steps with the turn, so they survive a restart.
+- [ ] `check`: the page count of a Word document comes from the table of contents and varies between runs (79, 81, 82, 85 in `pruefung-regeln`), so the case fails on "81" although the violation is found. A number rule on pages needs a page count that does not depend on the model reading a table of contents. Also: the agent turned a "cannot tell" into "violated" (generative AI) and dropped the source-code rule from its answer; see [docs/benchmarking.md](docs/benchmarking.md).
 - [ ] Make the agent count with `calc` reliably (it still counts in its head sometimes).
 
 ### Starlark (`calc`)
