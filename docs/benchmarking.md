@@ -179,6 +179,7 @@ Answer model `ollama/gemma4:12b-mlx`, commit `fc36155` (PR #24), one run each. T
 | qwen3.8:27b-mlx | ✓ | 8:01 | 3/3 terms, 19 steps, 3 `calc`; called `check` once, with the regulations only |
 | gemma4:12b-mlx | ✗ | 0:31 | 2/3 terms, "81 pages" missing; 3 steps |
 | glm-5.2 (GPUStack) | ✗ | 1:57 | 2/3 terms, "81 pages" missing (it says 79); 9 steps, 1 `calc`; called `check` for the regulations and for the guide |
+| glm-5.2 (GPUStack), reporting prompt of the next change | ✗ | 1:29 | 2/3 terms, "81 pages" missing (it says 79); 7 steps, 0 `calc`; called `check` for both documents |
 
 Qwen and gemma did not call `check` for the guide; their answers on structure, abstracts and figures come from reading. glm-5.2 called it for both rule documents (40 s and 52 s) and used the results.
 
@@ -186,7 +187,15 @@ What the glm-5.2 answer shows:
 
 - The three real violations are all in it, and none of the rules about structure, abstract, citation style, language or figure captions is reported as violated. The length is wrong, though: `check` reported 79 pages for the limit of 60 (the model read the start of the last chapter from the table of contents as the end), so the case fails on its "81 or 85" term. The violation itself is right. Gemma's `check` runs gave 79, 82 and 81, glm-5.2's 85 and 81: the page count taken from the table of contents varies from run to run.
 - The agent added a fourth violation, "no mention of generative AI", as a consequence of the missing declaration. `check` had reported the rule as "cannot tell"; the answer turned it into "violated". The summary table claims "0 not determinable", although the rule about handing over the source code as an archive is not in the answer at all.
-- Qwen and gemma reported "Quellcode als Archiv" as unclear and not checkable, not as violated. Qwen reported "Quellcode als Archiv" as "unklar" and gemma as "nicht prüfbar", not as violated.
+- Qwen and gemma reported "Quellcode als Archiv" as unclear and not checkable, not as violated.
+
+A second run of glm-5.2 with the agent prompt that asks for one table over all rule documents and forbids turning "cannot tell" into "violated" (branch `fix/agent-check-reporting`):
+
+- Fixed: the rule about AI use is now "nicht feststellbar", named as a consequence of the missing declaration and not counted as a violation. The answer is one table over both rule documents and says how many rules are not determinable.
+- Not fixed: the rule about handing over the source code is again missing from the table, and the answer states one rule as not determinable. `check` had two "cannot tell" for the guide.
+- New wrong violation: "at least 10 scientific publications" is reported as violated ("only 8"). `check` had left that rule open; the agent counted them with `extract`, and the model counted 8 where there are 11 (earlier runs of check and qwen found 11). The agent's own counting has the same weakness as `check`'s.
+- The length is again 79 pages.
+- Net: of four reported violations, three are real. One run; the prompt change does not make the answer reliable by itself. Qwen reported "Quellcode als Archiv" as "unklar" and gemma as "nicht prüfbar", not as violated.
 
 ### 2026-11-29: `check` alone (`TestCheckBench`)
 
