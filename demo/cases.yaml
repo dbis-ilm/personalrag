@@ -539,3 +539,144 @@ cases:
     - Koordinator
     - coordinator
   note: generate with an explanation for beginners; the notes are in English, the task in German. Two-phase commit (chapter 6) is a different protocol.
+- id: angebote-firmenwagen-suche
+  folder: angebote
+  mode: search
+  benchmark_only: true
+  question: Firmenwagen
+  expect:
+    documents:
+    - angebot-02-senior-texterin.pdf
+    - angebot-07-grafikdesignerin.pdf
+    - angebot-11-mediaplanerin.pdf
+    - angebot-16-creative-director.pdf
+    - angebot-19-seo-spezialistin.pdf
+    - angebot-24-videoredakteur.pdf
+    - angebot-28-personalreferentin.pdf
+    - angebot-33-redakteur.pdf
+    - angebot-37-lektorin.pdf
+    distractors:
+    - angebot-03-junior-texter.pdf
+    - angebot-05-projektmanagerin.pdf
+    - angebot-06-kundenberater.pdf
+    - angebot-08-motion-designer.pdf
+    - angebot-09-ux-designerin.pdf
+    - angebot-10-frontend-entwickler.pdf
+    - angebot-14-eventmanager.pdf
+    - angebot-17-account-director.pdf
+    - angebot-18-werbetexter.pdf
+    - angebot-22-produktionsleiter.pdf
+    - angebot-26-office-managerin.pdf
+    - angebot-29-it-administrator.pdf
+    - angebot-30-junior-art-director.pdf
+    - angebot-32-markenberaterin.pdf
+    - angebot-34-konzepterin.pdf
+    - angebot-36-kampagnenmanager.pdf
+    - angebot-40-teamassistenz.pdf
+  note: "As angebote-dienstwagen-suche, with another word for the same thing: only some offers say Firmenwagen."
+- id: angebote-firmenauto-suche
+  folder: angebote
+  mode: search
+  benchmark_only: true
+  question: Firmenauto
+  expect:
+    documents:
+    - angebot-02-senior-texterin.pdf
+    - angebot-07-grafikdesignerin.pdf
+    - angebot-11-mediaplanerin.pdf
+    - angebot-16-creative-director.pdf
+    - angebot-19-seo-spezialistin.pdf
+    - angebot-24-videoredakteur.pdf
+    - angebot-28-personalreferentin.pdf
+    - angebot-33-redakteur.pdf
+    - angebot-37-lektorin.pdf
+    distractors:
+    - angebot-03-junior-texter.pdf
+    - angebot-05-projektmanagerin.pdf
+    - angebot-06-kundenberater.pdf
+    - angebot-08-motion-designer.pdf
+    - angebot-09-ux-designerin.pdf
+    - angebot-10-frontend-entwickler.pdf
+    - angebot-14-eventmanager.pdf
+    - angebot-17-account-director.pdf
+    - angebot-18-werbetexter.pdf
+    - angebot-22-produktionsleiter.pdf
+    - angebot-26-office-managerin.pdf
+    - angebot-29-it-administrator.pdf
+    - angebot-30-junior-art-director.pdf
+    - angebot-32-markenberaterin.pdf
+    - angebot-34-konzepterin.pdf
+    - angebot-36-kampagnenmanager.pdf
+    - angebot-40-teamassistenz.pdf
+  note: No offer says Firmenauto; the search has to find the nine company cars through the meaning.
+- id: unterlagen-vorauszahlung-strom
+  folder: unterlagen
+  mode: answer
+  benchmark_only: true
+  question: Wie hoch ist meine monatliche Vorauszahlung für Strom?
+  expect:
+    documents:
+    - stromvertrag.pdf
+    distractors:
+    - mietvertrag-wohnung.pdf
+    contains:
+    - 78,00
+  note: The contract calls it Abschlag; the rental contract has a Vorauszahlung as well (for the service charges).
+- id: unterlagen-autoversicherung
+  folder: unterlagen
+  mode: answer
+  benchmark_only: true
+  question: Was kostet meine Autoversicherung im Jahr?
+  expect:
+    documents:
+    - kfz-versicherung.pdf
+    distractors:
+    - haftpflichtversicherung.pdf
+    contains:
+    - 412,50
+  note: The policy says Kfz-Haftpflicht und Teilkasko, not Auto.
+- id: unterlagen-smartphone-ende
+  folder: unterlagen
+  mode: answer
+  benchmark_only: true
+  question: Wann läuft mein Smartphone-Vertrag aus?
+  expect:
+    documents:
+    - handyvertrag-mobilfunk.pdf
+    concepts:
+    - - 28. Februar 2027
+      - 28.02.2027
+      - 28.2.2027
+    min_concepts: 1
+  note: The contract is a Mobilfunkvertrag with a Mindestlaufzeit.
+- id: unterlagen-sportstudio-bindung
+  folder: unterlagen
+  mode: answer
+  benchmark_only: true
+  question: Wie lange bin ich an mein Sportstudio gebunden?
+  expect:
+    documents:
+    - fitnessstudio-vertrag.pdf
+    concepts:
+    - - 31. Mai 2027
+      - 31.05.2027
+      - 31.5.2027
+    min_concepts: 1
+  note: The contract is a Mitgliedsvertrag of a Fitnessstudio; the binding is its Mindestlaufzeit.
+- id: skript-verklemmung
+  folder: skript
+  mode: answer
+  benchmark_only: true
+  question: Wie erkennt ein Datenbanksystem Verklemmungen?
+  expect:
+    documents:
+    - database-systems.pdf
+    concepts:
+    - - wait-for
+      - Wartegraph
+      - Warte-Graph
+    - - Zyklus
+      - cycle
+      - Zyklen
+    min_concepts: 2
+  note: English notes say deadlock and wait-for graph; the question says Verklemmung.

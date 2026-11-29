@@ -86,6 +86,17 @@ func TestIndexRetrieveDelete(t *testing.T) {
 		t.Fatalf("keyword search: got %+v", kw)
 	}
 
+	// Share of the documents with a word: 1 of 2 overall, none of the
+	// collection b for a word of collection a, and 0 for a word nobody uses.
+	for _, c := range []struct {
+		word, coll string
+		want       float64
+	}{{"Kündigung", "", 0.5}, {"Kundigung", "a", 1}, {"Kündigung", "b", 0}, {"Firmenwagen", "", 0}} {
+		if got, err := s.KeywordDocShare(ctx, c.word, c.coll); err != nil || got != c.want {
+			t.Errorf("KeywordDocShare(%q, %q) = %v, %v; want %v", c.word, c.coll, got, err, c.want)
+		}
+	}
+
 	if coll, ok, _ := s.CollectionForPath(ctx, "/docs/a/sub/x.pdf"); !ok || coll != "a" {
 		t.Fatalf("CollectionForPath = %q %v", coll, ok)
 	}

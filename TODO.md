@@ -26,7 +26,7 @@ prompt that forbids inventing anything. Rules without a number or a required ite
 What would make the app useful day to day, in order of benefit.
 
 - [ ] **More file formats.** Today: PDF, Word (`.docx`), Markdown, text, HTML. Missing above all: e-mail (`.eml`, `.msg`, mbox exports), Excel and CSV, PowerPoint, images (photos of receipts, screenshots) through the existing OCR, OpenDocument (`.odt`) and RTF. Without them, documents have to be converted first.
-- [ ] **Quick question from anywhere.** A global shortcut opens a small question window (like Spotlight) with answer and sources; the app already runs in the tray.
+- [ ] Later: **quick question from anywhere.** A global shortcut opens a small question window (like Spotlight) with answer and sources; the app already runs in the tray.
 - [ ] **Ask one document.** "Ask about this document" in the sources view and the preview, limited to that document, with page references (the UI side of `query_document`).
 - [ ] **Reuse results.** Export agent tables (attendance counts, rule checks) as CSV or Excel; turn deadlines and dates found in contracts or minutes into a calendar file (`.ics`).
 - [ ] **An installable release** for other people: signed packages and an update check (see Releases); a prerequisite once others use the app.
@@ -44,7 +44,7 @@ What would make the app useful day to day, in order of benefit.
 
 - [ ] OCR: keep line breaks in lists; a scanned participant list comes out as one paragraph and names run together.
 - [ ] askyourdocs: page-level column detection (gutters over many lines, XY-cut) for two-column articles whose lines sit on different baselines; equal-length lists side by side are taken for a table today.
-- [ ] Search: synonyms rank late ("Firmenwagen" for "Dienstwagen" is missing from the first page of hits).
+- [ ] Search with other words: the model names synonyms for the keyword search (first page of "Firmenwagen" 4 of 9 offers right before, 8 of 9 now, see [docs/benchmarking.md](docs/benchmarking.md)). Open: a sentence like "Wer bekommt ein Auto von der Firma?" stays at 2 of 8 (the model names only general words), a long question gets noise words, and the vector search is weak for single words against long passages; a model that rates the first 20 hits instead of 8 could help.
 - [ ] OCR on Windows (Windows.Media.Ocr); Linux later.
 
 ## Releases
