@@ -32,7 +32,7 @@ What would make the app useful day to day, in order of benefit.
 
 ## Benchmark and demo
 
-- [ ] Run the new cases (`unterlagen`, `skript-*`) with glm-5.2 on GPUStack and with repeated runs, and record them in [docs/benchmarking.md](docs/benchmarking.md).
+- [ ] Repeat the new cases (`unterlagen`, `skript-*`) with several agent models; one run each so far, see [docs/benchmarking.md](docs/benchmarking.md). Add an agent case that separates qwen3.8:27b from glm-5.2.
 - [ ] Check `generate` results beyond keywords: exam questions that are good, page references that are right, nothing invented. The cases `skript-pruefungsfragen-optimierung`, `skript-zusammenfassung`, `skript-erklaerung-2pl` and `unterlagen-kuendigungsschreiben` only count terms and pages.
 - [ ] Judge open tasks (exam questions, rule checks) beyond keyword checks, e.g. with a model as judge; flag rules wrongly reported as violated.
 - [ ] Harder answer-mode cases and a scanned document: the answer cases added so far all pass with gemma4:12b, so they only guard against regressions. Questions over several documents, numbers to combine, and a scanned invoice in `unterlagen` (it has no scan).

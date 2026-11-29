@@ -128,7 +128,7 @@ Each table is one run of the same commit and settings; the date is the day the l
 
 ### 2026-11-29: the new cases
 
-Commit `203ed3e` (branch `feat/generate-check-judge`) plus the cases of the change that added this page. Answer model `ollama/gemma4:12b-mlx` for all rows, agent models `ollama/gemma4:12b-mlx` and `ollama/qwen3.8:27b-mlx`, one run each, 25 minutes in total. The logs are kept outside the repository.
+Commit `203ed3e` (branch `feat/generate-check-judge`) plus the cases of the change that added this page. Answer model `ollama/gemma4:12b-mlx` for all rows, agent models `ollama/gemma4:12b-mlx` and `ollama/qwen3.8:27b-mlx` (one run, 25 minutes in total) and `gpustack/glm-5.2` (a second run of the `unterlagen` and `skript-*` agent cases, 3 minutes; its four `unterlagen` answer and search cases with gemma were ✓ again, in 0 to 10 s). The logs are kept outside the repository.
 
 **Answer and search** (answer model gemma4:12b-mlx)
 
@@ -145,14 +145,14 @@ Commit `203ed3e` (branch `feat/generate-check-judge`) plus the cases of the chan
 
 **Agent**
 
-| Case | gemma4:12b-mlx | qwen3.8:27b-mlx |
-|---|---|---|
-| `unterlagen-fristen` | ✓ 1:24, 6/6 terms, 25 `extract`, 3 `calc` | ✓ 2:31, 6/6 terms, 6 `extract` |
-| `unterlagen-fixkosten` | ✗ 1:13, sum missing | ✓ 5:17, 11 steps, 5 `calc` |
-| `unterlagen-kuendigungsschreiben` (text local) | ✗ 0:39, 3/5 terms | ✓ 3:05, 5/5 terms, 1 `generate` |
-| `skript-zusammenfassung` | ✓ 0:32, 5/5 terms, 1 `generate` | ✓ 1:43, 5/5 terms, 1 `generate` |
-| `skript-pruefungsfragen-optimierung` (text local) | ✓ 1:01, 6/8 terms, 1 `generate` | ✓ 3:16, 5/8 terms, 2 `generate` |
-| `skript-erklaerung-2pl` | ✓ 0:36, 5/5 terms, no `generate` | ✓ 2:38, 5/5 terms, 1 `generate` |
+| Case | gemma4:12b-mlx | qwen3.8:27b-mlx | glm-5.2 (GPUStack) |
+|---|---|---|---|
+| `unterlagen-fristen` | ✓ 1:24, 6/6 terms, 25 `extract`, 3 `calc` | ✓ 2:31, 6/6 terms, 6 `extract` | ✓ 0:25, 6/6 terms, 6 `extract` |
+| `unterlagen-fixkosten` | ✗ 1:13, sum missing | ✓ 5:17, 11 steps, 5 `calc` | ✓ 0:26, 6 `extract`, 2 `calc` |
+| `unterlagen-kuendigungsschreiben` (text local) | ✗ 0:39, 3/5 terms | ✓ 3:05, 5/5 terms, 1 `generate` | ✓ 0:20, 5/5 terms, 1 `extract`, 1 `generate` |
+| `skript-zusammenfassung` | ✓ 0:32, 5/5 terms, 1 `generate` | ✓ 1:43, 5/5 terms, 1 `generate` | ✓ 0:17, 5/5 terms, 1 `generate` |
+| `skript-pruefungsfragen-optimierung` (text local) | ✓ 1:01, 6/8 terms, 1 `generate` | ✓ 3:16, 5/8 terms, 2 `generate` | ✓ 0:39, 6/8 terms, 1 `extract`, 1 `generate` |
+| `skript-erklaerung-2pl` | ✓ 0:36, 5/5 terms, no `generate` | ✓ 2:38, 5/5 terms, 1 `generate` | ✓ 0:40, 5/5 terms, 1 `generate` |
 
 What the failures were (answers read):
 
@@ -165,6 +165,7 @@ What the run shows about the cases:
 - The two cases that separate the models are `unterlagen-fixkosten` (calculation) and `unterlagen-kuendigungsschreiben` (does the model use the tool that reads the document).
 - `skript-pruefungsfragen-optimierung` passed with 5 or 6 of 8 terms and four questions, which the case accepts (at least four terms). Whether the questions are good is not measured.
 - Gemma answered `skript-erklaerung-2pl` from search passages without `generate`, which the case allows.
+- glm-5.2 passes all six agent cases, 5 to 10 times faster than qwen3.8:27b-mlx, with the tools used as intended (`generate` for the letter, the summary and the exam questions, `calc` for the sum). The cases therefore tell gemma4:12b from the two stronger models, but not qwen3.8:27b from glm-5.2; a harder agent case is needed for that.
 - One run each: a ✗ or ✓ is a sample.
 
 ### 2026-11-29: `pruefung-regeln` with the new `check`
