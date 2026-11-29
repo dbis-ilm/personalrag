@@ -191,7 +191,7 @@ func (s *AppService) RuntimeInfo() RuntimeInfo {
 	info.SuggestedEmbedding = prefer(embs, "ollama/bge-m3", "ollama/nomic-embed-text", "ollama/mxbai-embed-large")
 	info.SuggestedLLM = prefer(llms, "ollama/gemma4:12b", "ollama/qwen3:8b", "ollama/gemma3:12b", "ollama/llama3.1:8b")
 	// Agent suggestion from the spike (three tasks, see internal/agent):
-	// glm-5.2 solved all fast, qwen3.6:27b all but slowly, gemma4:12b failed
+	// glm-5.2 solved all fast, qwen3.8:27b all but slowly, gemma4:12b failed
 	// counting over many documents. Only models that can call tools.
 	var agents []string
 	for _, p := range info.Providers {
@@ -201,7 +201,7 @@ func (s *AppService) RuntimeInfo() RuntimeInfo {
 			}
 		}
 	}
-	info.SuggestedAgent = prefer(agents, "gpustack/glm-5.2", "gpustack/glm-5", "ollama/qwen3.6:27b", "gpustack/qwen3.8:27b", "ollama/qwen3:32b")
+	info.SuggestedAgent = prefer(agents, "gpustack/glm-5.2", "gpustack/glm-5", "ollama/qwen3.8:27b", "gpustack/qwen3.8:27b", "ollama/qwen3:32b")
 	return info
 }
 

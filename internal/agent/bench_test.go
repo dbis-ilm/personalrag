@@ -6,7 +6,7 @@ package agent
 //	PERSONALRAG_AGENT_BENCH=1 go test ./internal/agent -run TestAgentBench -v -timeout 2h
 //
 // PERSONALRAG_AGENT_MODELS lists model specs (default: the local gemma4
-// and qwen3.6); gpustack/<name> uses GPUSTACK_URL and GPUSTACK_API_KEY.
+// and qwen3.8); gpustack/<name> uses GPUSTACK_URL and GPUSTACK_API_KEY.
 // PERSONALRAG_AGENT_THINK=1 turns reasoning on. A Markdown report goes to
 // PERSONALRAG_AGENT_REPORT if set.
 
@@ -148,7 +148,7 @@ func TestAgentBench(t *testing.T) {
 	if os.Getenv("PERSONALRAG_AGENT_BENCH") == "" {
 		t.Skip("set PERSONALRAG_AGENT_BENCH=1 (needs Ollama, takes minutes)")
 	}
-	models := strings.Split(envOr("PERSONALRAG_AGENT_MODELS", "ollama/gemma4:12b,ollama/qwen3.6:27b"), ",")
+	models := strings.Split(envOr("PERSONALRAG_AGENT_MODELS", "ollama/gemma4:12b,ollama/qwen3.8:27b"), ",")
 	ctx := context.Background()
 	dir := t.TempDir()
 

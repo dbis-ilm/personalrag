@@ -270,13 +270,13 @@ func fakeOllama(t *testing.T) string {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/tags", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"models":[{"name":"qwen3.6:27b","size":1,"capabilities":["completion","tools"]},{"name":"tiny:1b","size":1,"capabilities":["completion"]},{"name":"bge-m3:latest","size":1,"capabilities":["embedding"]}]}`))
+		w.Write([]byte(`{"models":[{"name":"qwen3.8:27b","size":1,"capabilities":["completion","tools"]},{"name":"tiny:1b","size":1,"capabilities":["completion"]},{"name":"bge-m3:latest","size":1,"capabilities":["embedding"]}]}`))
 	})
 	mux.HandleFunc("POST /api/show", func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Model string }
 		json.NewDecoder(r.Body).Decode(&req)
 		switch req.Model {
-		case "qwen3.6:27b":
+		case "qwen3.8:27b":
 			w.Write([]byte(`{"capabilities":["completion","tools"]}`))
 		case "tiny:1b":
 			w.Write([]byte(`{"capabilities":["completion"]}`))
@@ -305,20 +305,20 @@ func TestAgentModel(t *testing.T) {
 			tools[m.Spec] = m.Tools
 		}
 	}
-	if !tools["ollama/qwen3.6:27b"] || tools["ollama/tiny:1b"] || !tools["gpustack/qwen3-8b"] || tools["gpustack/bge-m3"] {
+	if !tools["ollama/qwen3.8:27b"] || tools["ollama/tiny:1b"] || !tools["gpustack/qwen3-8b"] || tools["gpustack/bge-m3"] {
 		t.Fatalf("tool flags: %v", tools)
 	}
-	if rt.SuggestedAgent != "ollama/qwen3.6:27b" {
+	if rt.SuggestedAgent != "ollama/qwen3.8:27b" {
 		t.Errorf("suggested agent %q", rt.SuggestedAgent)
 	}
 
 	if err := s.SaveAgentModel("ollama/tiny:1b", false); err == nil || !strings.Contains(err.Error(), "keine Werkzeuge") {
 		t.Fatalf("model without tools accepted: %v", err)
 	}
-	if err := s.SaveAgentModel("ollama/qwen3.6:27b", false); err != nil {
+	if err := s.SaveAgentModel("ollama/qwen3.8:27b", false); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, _ := config.Load(s.dataDir); cfg.AgentModel != "ollama/qwen3.6:27b" || s.RuntimeInfo().AgentModel != "ollama/qwen3.6:27b" {
+	if cfg, _ := config.Load(s.dataDir); cfg.AgentModel != "ollama/qwen3.8:27b" || s.RuntimeInfo().AgentModel != "ollama/qwen3.8:27b" {
 		t.Fatalf("agent model not saved: %q", cfg.AgentModel)
 	}
 	// An agent model on Ollama keeps Ollama from being turned off.
