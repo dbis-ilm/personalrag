@@ -5,7 +5,7 @@ Open work on PersonalRAG, roughly by priority. Done items are removed; the histo
 ## Agent tools
 
 The in-app agent and the MCP server offer `list_collections`, `list_documents`, `read_document`, `search_documents`, `extract`, `generate` and `check` (the in-app agent also `calc`). `extract` runs the local answer model with a
-prompt that forbids inventing anything. Two kinds of task are not covered well; the demo benchmark (`demo/cases.yaml`) shows both.
+prompt that forbids inventing anything. Rules without a number or a required item are the part that is not covered well; the demo benchmark (`demo/cases.yaml`) shows it.
 
 - [ ] **`check`: rule search and more runs.** Qualitative rules are judged by the local model with a verified quote (`TestCheckBench` runs `check` directly on the demo thesis; one run each with gemma4:12b and glm-5.2 report no wrongly violated rule, but "Gliederung" and "Kurzfassung" often end as "cannot tell"). Left: take rules from a search (`reference_query` + `reference_collection_id`) instead of one document, repeated runs, and let the agent call `check` for every rule document (it called it once in `pruefung-regeln`).
 - [ ] Lower priority: `query_document(document_id, question, pages?)`, a discursive answer about one document with page references. The answer mode with a collection in scope covers most of it.
@@ -17,7 +17,7 @@ prompt that forbids inventing anything. Two kinds of task are not covered well; 
 
 `calc` is the only place Starlark runs today (`internal/agent/calc.go`): sandboxed, step limit, no files or network, data through `outputs`, the document tools as functions (`list_documents`, `extract`, …), so one script can cover every document instead of one model turn each, a per-run `state` dict, `math`, `time` and the helpers `normalize_name`, `count_by` and `table`.
 
-- [ ] **Benchmark the script tools properly.** One run per cell (2026-11-28/29, see PR #22) shows no difference in correctness between `main` and the script tools: glm-5.2 and qwen3.6:27b get 29/29 on `protokolle-teilnahme` on both (qwen 10:44 → 7:25 min, glm-5.2 2:59 → 2:34 min), and `pruefung-regeln` flips between the versions for the two models (variance: whether the model works out "81 pages"). On `main` the models counted without `calc`. Missing: gemma4:12b as agent model on both versions (the README says it miscounted), the new agent case over the 40 offers (`angebote-dienstwagen-agent`) on the branch (on `main`: glm-5.2 2:33 min and gemma4:12b 4:03 min pass with 40 parallel `extract` calls, qwen3.6:27b calls one per round and hits the 30 minute limit; `agentMaxTurns` = 60 only matters for models that do not call tools in parallel), repeated runs, and a check whether the changed `check` prompt stops "Quellcode als Archiv" being reported as violated.
+- [ ] **Benchmark the script tools properly.** One run per cell (2026-11-28/29, see PR #22) shows no difference in correctness between `main` and the script tools: glm-5.2 and qwen3.6:27b get 29/29 on `protokolle-teilnahme` on both (qwen 10:44 → 7:25 min, glm-5.2 2:59 → 2:34 min), and `pruefung-regeln` flips between the versions for the two models (variance: whether the model works out "81 pages"). On `main` the models counted without `calc`. Missing: gemma4:12b as agent model on both versions (the README says it miscounted), the new agent case over the 40 offers (`angebote-dienstwagen-agent`) on the branch (on `main`: glm-5.2 2:33 min and gemma4:12b 4:03 min pass with 40 parallel `extract` calls, qwen3.6:27b calls one per round and hits the 30 minute limit; `agentMaxTurns` = 60 only matters for models that do not call tools in parallel), and repeated runs. The changed `check` prompt did not make either agent report "Quellcode als Archiv" as violated in one run each (qwen3.8:27b "unklar", gemma4:12b "nicht prüfbar"), but those answers came from the agent, not from `check` (PR #24).
 - [ ] **Files from scripts.** A script builds CSV or `.ics` and the app hands the file to the UI; covers "Reuse results" under Everyday use.
 
 ## Everyday use
@@ -33,6 +33,7 @@ What would make the app useful day to day, in order of benefit.
 ## Benchmark and demo
 
 - [ ] Run the agent cases with stronger agent models (glm-5.2 on GPUStack) and record the reports.
+- [ ] A benchmark case for `generate`: exam questions on a chapter of the lecture script, also with "document text stays on this computer", checked for page references and for invented content.
 - [ ] Judge open tasks (exam questions, rule checks) beyond keyword checks, e.g. with a model as judge; flag rules wrongly reported as violated.
 - [ ] Use case "personal documents": contracts, insurance, invoices (some scanned); deadlines, notice periods, cost tables.
 - [ ] Check the demo and the setup wizard in the running app on all three systems (screenshots for the README).
