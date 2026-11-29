@@ -11,6 +11,7 @@ prompt that forbids inventing anything. Rules without a number or a required ite
 - [ ] Lower priority: `query_document(document_id, question, pages?)`, a discursive answer about one document with page references. The answer mode with a collection in scope covers most of it.
 - [ ] Later: stream long `generate` results (MCP progress notifications).
 - [ ] Store agent steps with the turn, so they survive a restart.
+- [ ] `check`: the page count of a Word document comes from the table of contents and varies between runs (79, 81, 82, 85 in `pruefung-regeln`), so the case fails on "81" although the violation is found. A number rule on pages needs a page count that does not depend on the model reading a table of contents. Also: the agent turned a "cannot tell" into "violated" (generative AI) and dropped the source-code rule from its answer; see [docs/benchmarking.md](docs/benchmarking.md).
 - [ ] Make the agent count with `calc` reliably (it still counts in its head sometimes).
 
 ### Starlark (`calc`)
@@ -32,10 +33,10 @@ What would make the app useful day to day, in order of benefit.
 
 ## Benchmark and demo
 
-- [ ] Run the agent cases with stronger agent models (glm-5.2 on GPUStack) and record the reports.
-- [ ] A benchmark case for `generate`: exam questions on a chapter of the lecture script, also with "document text stays on this computer", checked for page references and for invented content.
+- [ ] Repeat the new cases (`unterlagen`, `skript-*`) with several agent models; one run each so far, see [docs/benchmarking.md](docs/benchmarking.md). Add an agent case that separates qwen3.8:27b from glm-5.2.
+- [ ] Check `generate` results beyond keywords: exam questions that are good, page references that are right, nothing invented. The cases `skript-pruefungsfragen-optimierung`, `skript-zusammenfassung`, `skript-erklaerung-2pl` and `unterlagen-kuendigungsschreiben` only count terms and pages.
 - [ ] Judge open tasks (exam questions, rule checks) beyond keyword checks, e.g. with a model as judge; flag rules wrongly reported as violated.
-- [ ] Use case "personal documents": contracts, insurance, invoices (some scanned); deadlines, notice periods, cost tables.
+- [ ] Harder answer-mode cases and a scanned document: the answer cases added so far all pass with gemma4:12b, so they only guard against regressions. Questions over several documents, numbers to combine, and a scanned invoice in `unterlagen` (it has no scan).
 - [ ] Check the demo and the setup wizard in the running app on all three systems (screenshots for the README).
 - [ ] Check how well models follow the collection notes.
 

@@ -23,14 +23,15 @@ Do not edit `demo/` by hand; change the generator and run it again. The output i
 | `angebote/` | `offers.go` | 40 offer letters (PDF); nine mention a company car in varied wording (`Dienstwagen`, `Firmenwagen`, `Dienstfahrzeug`), one only on page 2; others mention look-alikes. Case: completeness. |
 | `skript/` | `script.go` | English lecture notes, six chapters; questions are asked in German. Case: exam questions on one chapter, a page question, two-phase locking vs. two-phase commit. |
 | `pruefung/` | `rules.go` | Examination regulations and a writing guide (PDF) and a bachelor's thesis (Word, written as a raw `.docx` zip). Three rules are broken, the others are met. Case: check the thesis against the rules. |
+| `unterlagen/` | `unterlagen.go` | Personal documents (PDF): rental contract, mobile phone contract, two insurance policies, gym membership, electricity contract, two invoices. Each contract has its own notice period; the fixed yearly costs add up to 13.831,98 €. Cases: look up a deadline or an amount, list the notice periods, add up the costs, write a letter of termination (generate). |
 
 `layout.go` is shared: it lays a document out once as positioned text runs and renders it either as a PDF with a text layer or as a scan (one image per page, no text layer, for the OCR case). Each run is its own text object, so columns side by side are separate objects as in real office PDFs.
 
-`main.go` holds the `cases.yaml` format (`Case`, `Expect`) and `buildCases`, which derives the expected results (for example the attendance counts) from the same data that produced the documents, so documents and expectations cannot drift apart.
+`main.go` holds the `cases.yaml` format (`Case`, `Expect`) and `buildCases` (the first cases; `cases_more.go` adds the later ones), which derives the expected results (for example the attendance counts) from the same data that produced the documents, so documents and expectations cannot drift apart.
 
 ## Expectations in `cases.yaml`
 
-Each case has a `mode` (`search`, `answer` or `agent`), a `folder` and a `question`. `expect` can contain:
+Each case has a `mode` (`search`, `answer` or `agent`), a `folder` and a `question`; an agent case can set `text_local: true` to run as with "document text stays on this computer" (no `read_document`) and `benchmark_only: true` to keep it out of the example questions the app shows. `expect` can contain:
 
 | Field | Meaning |
 |---|---|

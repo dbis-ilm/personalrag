@@ -37,6 +37,7 @@ var demoSets = []struct {
 	{"angebote", "demo.angebote", 2},
 	{"skript", "demo.skript", 3},
 	{"pruefung", "demo.pruefung", 1},
+	{"unterlagen", "demo.unterlagen", 4},
 }
 
 // DemoQuestion is an example question of a demo collection.
@@ -153,7 +154,7 @@ func (s *AppService) DemoQuestions(collectionID string) ([]DemoQuestion, error) 
 	out := []DemoQuestion{}
 	for _, dc := range cases {
 		id := demoPrefix + dc.Folder
-		if !have[id] || (collectionID != "" && collectionID != id) {
+		if dc.BenchmarkOnly || !have[id] || (collectionID != "" && collectionID != id) {
 			continue
 		}
 		out = append(out, DemoQuestion{Question: dc.Question, Mode: dc.Mode, CollectionID: id})
@@ -162,9 +163,10 @@ func (s *AppService) DemoQuestions(collectionID string) ([]DemoQuestion, error) 
 }
 
 type demoCase struct {
-	Folder   string `yaml:"folder"`
-	Mode     string `yaml:"mode"`
-	Question string `yaml:"question"`
+	Folder        string `yaml:"folder"`
+	Mode          string `yaml:"mode"`
+	Question      string `yaml:"question"`
+	BenchmarkOnly bool   `yaml:"benchmark_only"`
 }
 
 func demoCases() ([]demoCase, error) {

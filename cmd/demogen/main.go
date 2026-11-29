@@ -32,12 +32,17 @@ func main() {
 
 // Case is one benchmark question with what a correct answer contains.
 type Case struct {
-	ID       string `yaml:"id"`
-	Folder   string `yaml:"folder"` // collection folder below demo/
-	Mode     string `yaml:"mode"`   // search | answer | agent
-	Question string `yaml:"question"`
-	Expect   Expect `yaml:"expect"`
-	Note     string `yaml:"note,omitempty"`
+	ID     string `yaml:"id"`
+	Folder string `yaml:"folder"` // collection folder below demo/
+	Mode   string `yaml:"mode"`   // search | answer | agent
+	// TextLocal runs an agent case as with "document text stays on this
+	// computer": no read_document, search hits without text.
+	TextLocal bool `yaml:"text_local,omitempty"`
+	// BenchmarkOnly keeps a case out of the example questions the app shows.
+	BenchmarkOnly bool   `yaml:"benchmark_only,omitempty"`
+	Question      string `yaml:"question"`
+	Expect        Expect `yaml:"expect"`
+	Note          string `yaml:"note,omitempty"`
 }
 
 // Expect lists what a correct result contains. Counts and documents are
@@ -65,7 +70,7 @@ type Cases struct {
 func generate(out string) error {
 	ss := buildSessions()
 	offers := buildOffers()
-	for _, d := range []string{"protokolle", "angebote", "skript", "pruefung"} {
+	for _, d := range []string{"protokolle", "angebote", "skript", "pruefung", "unterlagen"} {
 		dir := filepath.Join(out, d)
 		if err := os.RemoveAll(dir); err != nil {
 			return err
@@ -84,6 +89,9 @@ func generate(out string) error {
 		return err
 	}
 	if err := writeRules(filepath.Join(out, "pruefung")); err != nil {
+		return err
+	}
+	if err := writePapers(filepath.Join(out, "unterlagen")); err != nil {
 		return err
 	}
 	data, err := yaml.Marshal(buildCases(ss, offers))
@@ -126,7 +134,7 @@ func buildCases(ss []session, offers []offer) Cases {
 	hits, lookalike := carFiles(offers)
 	file := func(n int) string { return fmt.Sprintf("protokoll-%d.pdf", n) }
 
-	return Cases{Version: 1, Cases: []Case{
+	cases := []Case{
 		{
 			ID: "protokolle-teilnahme", Folder: "protokolle", Mode: "agent",
 			Question: "Erstelle mir aus allen Protokollen des Vereinsausschusses eine Liste der Teilnehmerinnen und Teilnehmer (nur die Anwesenden, keine Gäste und keine Entschuldigten) und zähle, an wie vielen Sitzungen jede Person teilgenommen hat.",
@@ -216,7 +224,8 @@ func buildCases(ss []session, offers []offer) Cases {
 			Question: "Wie viele Seiten darf eine Bachelorarbeit höchstens umfassen?",
 			Expect:   Expect{Documents: []string{regulationsFile}, Contains: []string{"60"}},
 		},
-	}}
+	}
+	return Cases{Version: 1, Cases: append(cases, moreCases()...)}
 }
 
 func lastName(name string) string { return name[strings.LastIndex(name, " ")+1:] }

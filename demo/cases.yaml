@@ -282,3 +282,260 @@ cases:
     - pruefungsordnung-bachelor-informatik.pdf
     contains:
     - "60"
+- id: pruefung-quellen
+  folder: pruefung
+  mode: answer
+  benchmark_only: true
+  question: Wie viele Quellen verlangt der Leitfaden für Abschlussarbeiten mindestens?
+  expect:
+    documents:
+    - leitfaden-abschlussarbeiten.pdf
+    contains:
+    - "20"
+- id: pruefung-ki
+  folder: pruefung
+  mode: answer
+  benchmark_only: true
+  question: Muss ich in meiner Bachelorarbeit angeben, wenn ich generative KI benutzt habe, und wo?
+  expect:
+    documents:
+    - pruefungsordnung-bachelor-informatik.pdf
+    concepts:
+    - - Erklärung
+    min_concepts: 1
+  note: "Only the regulations (§ 12 (5)) say it: in the declaration of authorship."
+- id: skript-isolation
+  folder: skript
+  mode: answer
+  benchmark_only: true
+  question: Welche Anomalien verhindert die Isolationsstufe Read Committed, und welche bleiben möglich?
+  expect:
+    documents:
+    - database-systems.pdf
+    concepts:
+    - - dirty read
+      - Dirty Read
+      - schmutziges Lesen
+      - Lesen nicht festgeschriebener
+    - - non-repeatable
+      - nicht wiederholbar
+      - nicht-wiederholbar
+    min_concepts: 2
+  note: "English notes, German question: Read Committed prevents dirty reads but allows non-repeatable reads."
+- id: skript-2pl-vs-2pc
+  folder: skript
+  mode: answer
+  benchmark_only: true
+  question: Was ist der Unterschied zwischen Two-Phase Locking und Two-Phase Commit?
+  expect:
+    documents:
+    - database-systems.pdf
+    concepts:
+    - - Sperr
+      - lock
+    - - Koordinator
+      - coordinator
+    - - serialisierbar
+      - serializab
+    - - verteilt
+      - distributed
+      - mehrere Standorte
+      - Standorten
+    min_concepts: 3
+  note: Chapter 3 (locks, serializability) against chapter 6 (distributed commit with a coordinator); an answer must keep the two apart.
+- id: unterlagen-miete-frist
+  folder: unterlagen
+  mode: answer
+  benchmark_only: true
+  question: Welche Kündigungsfrist gilt für meine Wohnung?
+  expect:
+    documents:
+    - mietvertrag-wohnung.pdf
+    concepts:
+    - - drei Monate
+      - 3 Monate
+    min_concepts: 1
+- id: unterlagen-handy-verlaengerung
+  folder: unterlagen
+  mode: answer
+  question: Bis wann muss ich meinen Handyvertrag kündigen, damit er sich nicht verlängert?
+  expect:
+    documents:
+    - handyvertrag-mobilfunk.pdf
+    concepts:
+    - - 31. Januar 2027
+      - 31.01.2027
+      - 31.1.2027
+    min_concepts: 1
+  note: The end of the minimum term is 28 February 2027, but the contract names 31 January as the date after which it renews.
+- id: unterlagen-kfz-beitrag
+  folder: unterlagen
+  mode: answer
+  benchmark_only: true
+  question: Wie hoch ist der Jahresbeitrag meiner Kfz-Versicherung?
+  expect:
+    documents:
+    - kfz-versicherung.pdf
+    distractors:
+    - haftpflichtversicherung.pdf
+    contains:
+    - 412,50
+  note: The private liability policy has a yearly premium as well (64,80 €).
+- id: unterlagen-rechnungen
+  folder: unterlagen
+  mode: search
+  benchmark_only: true
+  question: Rechnungsbetrag
+  expect:
+    documents:
+    - rechnung-zahnarzt-2026-03.pdf
+    - rechnung-waschmaschine-reparatur.pdf
+- id: unterlagen-fristen
+  folder: unterlagen
+  mode: agent
+  question: Erstelle mir eine Tabelle aller meiner Verträge und Versicherungen mit der jeweiligen Kündigungsfrist.
+  expect:
+    concepts:
+    - - drei Monate
+      - 3 Monate
+    - - ein Monat
+      - einem Monat
+      - einen Monat
+      - 1 Monat
+    - - sechs Wochen
+      - 6 Wochen
+    - - vier Wochen
+      - 4 Wochen
+    - - zwei Wochen
+      - 2 Wochen
+    - - acht Wochen
+      - 8 Wochen
+    min_concepts: 6
+  note: Six contracts and policies, each with a different period (three months, one month, six weeks, four weeks, two weeks, eight weeks); the two invoices are no contracts.
+- id: unterlagen-fixkosten
+  folder: unterlagen
+  mode: agent
+  question: Wie hoch sind meine festen Kosten pro Jahr für Miete einschließlich Nebenkosten, Mobilfunk, Versicherungen, Fitnessstudio und Strom? Rechnungen zählen nicht.
+  expect:
+    concepts:
+    - - 13.831,98
+      - 13831,98
+      - 13,831.98
+      - "13831.98"
+    min_concepts: 1
+    excludes:
+    - 14.267,38
+  note: "Monthly amounts times twelve, yearly amounts as they are: 13.831,98 € in total. Adding the two invoices (14.267,38 €) is wrong. The case checks that the agent adds up with calc and not by hand."
+- id: unterlagen-kuendigungsschreiben
+  folder: unterlagen
+  mode: agent
+  text_local: true
+  question: Schreibe mir ein Kündigungsschreiben für meinen Fitnessstudio-Vertrag zum Ende der Mindestlaufzeit.
+  expect:
+    concepts:
+    - - FA-20817
+    - - Fitness Aktiv
+    - - Lena Brandt
+    - - Kündigung
+    - - 31. Mai 2027
+      - 31.05.2027
+      - 31.5.2027
+    min_concepts: 5
+    excludes:
+    - FunkNord
+    - Nordstern
+    - Autoschutz
+    - Stadtwerke
+    - Wohnbau
+  note: "Runs with \"document text stays on this computer\": the agent cannot read the contract itself, generate (or extract) must supply the member number, the studio and the end of the minimum term. Details of other contracts must not appear in the letter."
+- id: skript-zusammenfassung
+  folder: skript
+  mode: agent
+  benchmark_only: true
+  question: Fasse Kapitel 4 (Index Structures) des Vorlesungsskripts Database Systems in fünf Stichpunkten zusammen und nenne für jeden Punkt die Seite im Skript.
+  expect:
+    concepts:
+    - - B+
+    - - Hash
+    - - Bitmap
+    - - Blätter
+      - leaves
+      - Blattknoten
+    - - Seite 7
+      - S. 7
+      - page 7
+      - p. 7
+    min_concepts: 5
+    excludes:
+    - ACID
+    - deadlock
+    - two-phase
+    - Zwei-Phasen
+    - hash join
+    - nested-loop
+    - Normalform
+  note: generate over chapter 4 (pages from the notes); terms from other chapters must not appear, and the pages must be those of sections 4.1 to 4.3.
+- id: skript-pruefungsfragen-optimierung
+  folder: skript
+  mode: agent
+  text_local: true
+  benchmark_only: true
+  question: Erstelle 4 Prüfungsfragen mit Musterlösungen zu Kapitel 5 (Query Processing) des Vorlesungsskripts Database Systems.
+  expect:
+    concepts:
+    - - optimizer
+      - Optimierer
+      - Optimierung
+    - - nested-loop
+      - nested loop
+      - Nested-Loop
+    - - sort-merge
+      - Sort-Merge
+    - - hash join
+      - Hash-Join
+    - - cost model
+      - Kostenmodell
+    - - histogram
+      - Histogramm
+    - - dynamic programming
+      - dynamische Programmierung
+    - - selection
+      - Selektion
+    min_concepts: 4
+    excludes:
+    - ACID
+    - deadlock
+    - B+-
+    - two-phase
+    - Zwei-Phasen
+    - normal form
+    - Normalform
+    - CAP
+    min_questions: 4
+  note: "As skript-pruefungsfragen, for chapter 5, and with \"document text stays on this computer\": without read_document, only generate (or extract) can bring the text to exam questions."
+- id: skript-erklaerung-2pl
+  folder: skript
+  mode: agent
+  benchmark_only: true
+  question: Erkläre mir das Two-Phase-Locking-Protokoll so, dass es auch ein Studienanfänger versteht, und nenne die Seite im Skript.
+  expect:
+    concepts:
+    - - Sperre
+      - lock
+    - - Wachstumsphase
+      - growing
+    - - Schrumpfphase
+      - shrinking
+    - - serialisierbar
+      - serializab
+    - - Seite 5
+      - S. 5
+      - page 5
+      - p. 5
+    min_concepts: 4
+    excludes:
+    - two-phase commit
+    - 2PC
+    - Koordinator
+    - coordinator
+  note: generate with an explanation for beginners; the notes are in English, the task in German. Two-phase commit (chapter 6) is a different protocol.

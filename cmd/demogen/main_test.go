@@ -213,6 +213,48 @@ func TestThesisExtract(t *testing.T) {
 	}
 }
 
+// The personal documents extract so that each notice period is in its own
+// document only (so a concept group names one contract), the amounts of
+// the cases are in the texts, and the invoices carry no notice period.
+func TestPapersExtract(t *testing.T) {
+	texts := map[string]string{}
+	for _, p := range papers {
+		texts[p.file] = strings.ToLower(strings.Join(extract(t, filepath.Join(committed, "unterlagen", p.file)), "\n"))
+	}
+	for _, p := range papers {
+		for _, w := range p.notice {
+			for file, text := range texts {
+				if got, want := strings.Contains(text, strings.ToLower(w)), file == p.file; got && !want {
+					t.Errorf("%q (notice of %s) also appears in %s", w, p.file, file)
+				}
+			}
+		}
+		if p.notice != nil {
+			found := false
+			for _, w := range p.notice {
+				found = found || strings.Contains(texts[p.file], strings.ToLower(w))
+			}
+			if !found {
+				t.Errorf("%s names none of %v", p.file, p.notice)
+			}
+		}
+	}
+	for file, want := range map[string]string{
+		carInsFile: "412,50", "haftpflichtversicherung.pdf": "64,80", rentFile: "970,00", phoneFile: phoneRenewDate,
+		gymFile: gymMemberNo, "stromvertrag.pdf": "78,00", "rechnung-zahnarzt-2026-03.pdf": "186,40", "rechnung-waschmaschine-reparatur.pdf": "249,00",
+	} {
+		if !strings.Contains(texts[file], strings.ToLower(want)) {
+			t.Errorf("%s lacks %q", file, want)
+		}
+	}
+	if got := euros(fixedYearCents()); got != "13.831,98" {
+		t.Errorf("fixed yearly costs %s, the notes assume 13.831,98", got)
+	}
+	if got := englishEuros(1383198); got != "13,831.98" {
+		t.Errorf("englishEuros = %s", got)
+	}
+}
+
 func TestPersonName(t *testing.T) {
 	for in, want := range map[string]string{
 		"Herr Martin Albers (Vorsitz)":          "Martin Albers",
