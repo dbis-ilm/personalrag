@@ -6,7 +6,7 @@ PersonalRAG is a desktop app for macOS and Windows that answers questions about 
 
 It is built with [Wails v3](https://v3.wails.io) (Go backend, React/TypeScript UI) on top of the [askyourdocs](https://github.com/dbis-ilm/askyourdocs) RAG library.
 
-> **Status: early development.** The app works on macOS (Apple Silicon) for daily use. It builds and passes its tests on Windows 10/11 (x64) and Ubuntu 24.04 in CI, but has not been tested on Windows or Linux desktops yet; Linux (Ubuntu with GNOME) is experimental. There are no signed releases yet; build it from source (see below).
+> **Status: early development.** The app works on macOS (Apple Silicon) for daily use. It has been tested on Windows 10/11 (x64) desktops, and it builds and passes its tests on Windows and Ubuntu 24.04 in CI; it has not been tested on a Linux desktop yet, so Linux (Ubuntu with GNOME) is experimental. There are no signed releases yet; build it from source (see below).
 
 ## Features
 
@@ -53,7 +53,7 @@ The question view has three modes, chosen with the switch in its header (in the 
 
 To run:
 
-- macOS 13 Ventura or later on Apple Silicon (developed and tested on macOS 27), Windows 10/11 (x64, untested so far), or Ubuntu 24.04 with GNOME (experimental)
+- macOS 13 Ventura or later on Apple Silicon (developed and tested on macOS 27), Windows 10/11 (x64), or Ubuntu 24.04 with GNOME (experimental)
 - **Either** [Ollama](https://ollama.com) with an embedding model and, optionally, a chat model:
 
   ```sh
@@ -231,7 +231,7 @@ To change the icon, edit the SVGs in `build/icon-src`, render `build/appicon.png
 
 ## Roadmap
 
-1. **Foundation and Windows:** run and test on Windows hardware; CI on both platforms.
+1. **Foundation and Windows:** ~~run and test on Windows hardware~~ (done); CI on both platforms.
 2. **Index and answer quality:** ~~file system watcher~~ (done), cloud placeholders (iCloud, OneDrive), evaluation on a real corpus, OCR (~~macOS~~ done, Windows next), more formats (.eml, .pptx, .xlsx), filters by file type and date.
 3. **MCP for agents:** stdio server with read-only tools, per-collection sharing and access log are done; next: Streamable HTTP for the running app with token and origin checks.
 4. **Distribution:** signed and notarised macOS package, Windows installer, update notice, autostart, quick-ask window.
