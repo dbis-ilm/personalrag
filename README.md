@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/dbis-ilm/personalrag/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dbis-ilm/personalrag/actions/workflows/ci.yml)
 
-PersonalRAG is a desktop app for macOS and Windows that answers questions about your own documents and shows where each answer comes from. It indexes local folders, keeps the index up to date, and answers with citations that open the exact passage. By default everything runs on your machine with [Ollama](https://ollama.com); your documents only leave it if you explicitly choose a model on another server.
+PersonalRAG is a desktop app for macOS and Windows that answers questions about your own documents and shows where each answer comes from. It indexes local folders, keeps the index up to date, and answers with citations that open the exact passage. You can use it in three ways: **search** the documents, get a cited **answer**, or hand a bigger task to an **agent** (see [Three ways to ask](#three-ways-to-ask)). By default everything runs on your machine with [Ollama](https://ollama.com); your documents only leave it if you explicitly choose a model on another server.
 
 It is built with [Wails v3](https://v3.wails.io) (Go backend, React/TypeScript UI) on top of the [askyourdocs](https://github.com/dbis-ilm/askyourdocs) RAG library.
 
@@ -12,16 +12,42 @@ It is built with [Wails v3](https://v3.wails.io) (Go backend, React/TypeScript U
 
 - **Folders as collections.** Add a folder (dialog or drag and drop) and it becomes a collection. A file system watcher (FSEvents on macOS, fsnotify on Windows and Linux) picks up new, changed and deleted files within a few seconds; a full scan on start, every 15 minutes and on demand catches anything it missed. Unchanged files are skipped by size, modification time and content hash.
 - **Formats:** PDF, Word (.docx), Markdown, plain text and HTML. Scanned PDFs without a text layer are read with the system's text recognition on macOS (Apple Vision, German and English, offline); the result is cached per file content, so agents reading the document reuse it. The first recognition after installing or updating the app takes about 25 s while macOS prepares Vision for the new binary, then about 0.1 s per page. On Windows and Linux such scans are flagged as needing OCR instead of being indexed empty, for now.
-- **Hybrid search:** vector search (sqlite-vec) and full-text search (SQLite FTS5) merged with Reciprocal Rank Fusion. Search works without an answer model.
-- **Cited answers:** the top passages are reranked by the model, the answer streams in with `[n]` citations, and each citation opens its source passage. A confidence rating says how well the sources matched.
+- **Hybrid search:** vector search (sqlite-vec) and full-text search (SQLite FTS5) merged with Reciprocal Rank Fusion. Search works without an answer model (mode **Search only**).
+- **Cited answers (mode Answer):** the top passages are reranked by the model, the answer streams in with `[n]` citations, and each citation opens its source passage. A confidence rating says how well the sources matched.
 - **Conversations:** follow-up questions are rewritten into standalone questions before searching. Conversations are stored locally with a snapshot of the cited passages, so they reopen exactly as answered.
 - **Local by default:** Ollama on this machine for embeddings and answers. Alternatively an OpenAI-compatible server such as [GPUStack](https://github.com/gpustack/gpustack), LM Studio or llama.cpp, by URL and API key. A server that is not on this machine requires your explicit consent before any excerpt is sent to it.
-- **Agent mode:** for tasks over many documents ("list every participant and count the sessions", "write exam questions on chapter 3", "check this thesis against the rules"), the agent model plans and calls the document tools itself; each step is shown live and can be stopped. It needs a model with tool calling, chosen under Settings › Models. In our tests over 40 meeting minutes, glm-5.2 (GPUStack) counted all participants correctly in 1.5 min, qwen3.6:27b (local) in 16 min; gemma4:12b miscounted. With a model on another server, the task, document lists and excerpts the agent reads go there; for `extract`, `generate` and `check`, a local answer model reads the text and only results leave. The setting "Document text stays on this computer" goes further: the agent then gets no `read_document` and sees search hits without their text, so only the task, document names, passage locations and the results of `extract`, `generate` and `check` reach the agent model.
+- **Agent mode:** for tasks over many documents ("list every participant and count the sessions", "write exam questions on chapter 3", "check this thesis against the rules"), the agent model plans and calls the document tools itself; each step is shown live and can be stopped. It needs a model with tool calling, chosen under Settings › Models. What it does, how it differs from the answer mode and what it sends where is in [Three ways to ask](#three-ways-to-ask) and [docs/agent-tools.md](docs/agent-tools.md).
 - **Agents (MCP):** OpenCode, Claude Desktop, Claude Code, Cursor and other MCP clients can list, read, search, extract from, generate content from and check against rules in the collections you share, read-only. Every call is logged in the app. See [Using PersonalRAG with agents](#using-personalrag-with-agents).
 - **English and German:** the UI follows the system language and can be switched in Settings. Answers come in the language of the question, whatever language the documents are in. Texts for agents (MCP) are always English.
 - **Desktop behaviour:** runs in the menu bar / notification area, closing the window keeps indexing, one instance per data directory, light and dark mode.
 
 Planned next: OCR on Windows, MCP over HTTP for the running app, signed installers. See [Roadmap](#roadmap).
+
+## Three ways to ask
+
+The question view has three modes, chosen with the switch in its header (in the German UI **Antwort**, **Nur Suche**, **Agent**). They differ in how much the app does with your documents, what it needs, how long it takes and what can leave your machine.
+
+| | **Search only** (Nur Suche) | **Answer** (Antwort) | **Agent** |
+|---|---|---|---|
+| **What you get** | The matching passages, with document, pages and a link that opens the passage. No generated text | One answer in your language, written from the best passages, with `[n]` citations and a confidence rating | The result of a task, as a list, table, checked rules or generated text, with every step shown |
+| **Typical question** | "Where does it say how long the notice period is?" | "What is the notice period of my lease?" | "List every participant of the twelve sessions and count how often each came", "check this thesis against the rules", "write five exam questions on chapter 3" |
+| **How it works** | Vector and full-text search, merged | The same search, then the model rates the top eight passages and writes the answer from the relevant ones | The model plans, then calls the document tools one after the other (list, search, read, extract, generate, check, calculate) and reads their results |
+| **Needs** | The embedding model only | An answer model | An agent model with tool calling (Settings › Models); the answer model reads the documents for `extract`, `generate` and `check` |
+| **Documents it uses** | The best matches; "Show more" gives further ones | The top eight passages; "Evaluate all further matches" rates the rest page by page and extends the answer | Every document it decides to list, search, read or extract from, also all documents of a collection |
+| **Time** | Instant | Seconds: 7 to 20 s for a typical question with gemma4:12b in our benchmark | From half a minute to several minutes, depending on the model: 17 to 40 s with glm-5.2, 1.5 to 5 min with qwen3.8:27b |
+| **Can leave your machine** | Only the question, to the embedding model, if that runs on another server | Also the passages, to the answer model, if that runs on another server | The task, document lists and what the agent reads, to the agent model if it runs on another server; with "Document text stays on this computer" only results of `extract`, `generate` and `check` |
+| **Strength** | Fast, nothing generated that could be wrong, works on modest hardware | One readable answer with sources | Counting, tables, comparing documents, rule checks, creating content over many documents |
+| **Limit** | You read and combine the passages yourself | Sees the best passages, not all documents: a question about *every* occurrence needs "Evaluate all further matches" | Slower, needs a stronger model, and can be wrong: check the steps. Numbers it has to count itself vary between runs |
+
+**Which one?**
+
+- You want to *find* something or read the text yourself: **Search only**.
+- The answer stands in a few passages: **Answer**.
+- The task says "all", "every", "how many", "compare", "check" or "create": **Agent**. For a plain list of every occurrence, "Evaluate all further matches" in the answer mode is often enough.
+
+**Switching.** The switch offers all three. **Search only** is always available. **Answer** needs an answer model and **Agent** an agent model; without one the button is disabled and its tooltip says what is missing. `⌘K` (`Ctrl+K` on Windows) toggles between Answer and Search only. Follow-up questions in the answer mode are rewritten into standalone questions before the search.
+
+**Choosing models.** Search needs `bge-m3`; the answer model (for example `gemma4:12b`) is optional. For the agent mode a model with tool calling works best: in our benchmark glm-5.2 and qwen3.8:27b passed all six agent cases on the personal documents and the lecture notes, gemma4:12b failed two of them (see [docs/benchmarking.md](docs/benchmarking.md), which also lists the use cases and results per model). The agent model can differ from the answer model; with "Document text stays on this computer" you can run the agent on another server and keep the reading local.
 
 ## Requirements
 
@@ -32,7 +58,7 @@ To run:
 
   ```sh
   ollama pull bge-m3       # embeddings, multilingual, works well for German
-  ollama pull gemma4:12b   # answers (optional; without it the app is search-only)
+  ollama pull gemma4:12b   # answers (optional; without it only the mode Search only works)
   ```
 
 - **or** an OpenAI-compatible server (GPUStack, LM Studio, llama.cpp) with an embedding model and optionally a chat model.
@@ -98,7 +124,7 @@ Limits: Linux links against the image's own GTK/WebKit, so an image on an Apple 
 | API key for an OpenAI-compatible server | macOS Keychain · Windows Credential Manager (never in `settings.json`) |
 
 - PersonalRAG never modifies your documents. The index holds text excerpts of them in plain text, protected like the rest of your user profile.
-- With Ollama, nothing leaves your machine. With a model on another server, questions and excerpts are sent there; the app asks for consent per server and shows the server in the sidebar while it is in use.
+- With Ollama, nothing leaves your machine. With a model on another server, questions and excerpts are sent there; the app asks for consent per server and shows the server in the sidebar while it is in use. What is sent depends on the mode; see the table in [Three ways to ask](#three-ways-to-ask).
 - The log rotates at 5 MB and keeps three older files. Questions and document text are logged only at level `debug`. Crashes are written to `logs/crash*.log` and reported on the next start.
 - Settings › Diagnostics shows a diagnostic report (versions, settings, index statistics, last log lines, home directory replaced by `~`) before you copy it into a bug report.
 
@@ -153,8 +179,14 @@ Folder ──► extract (PDF, .docx, Markdown, text, HTML) ──► chunk ─�
                                                                          ├─ FTS5 full-text index
                                                                          └─ sqlite-vec vectors
 
-Question ──► (follow-up: rewrite as standalone) ──► vector + full-text search ──► RRF
-         ──► sources shown at once ──► rerank ──► streamed answer with [n] citations
+Search only:  Question ──► vector + full-text search ──► RRF ──► matching passages
+
+Answer:       Question ──► (follow-up: rewrite as standalone) ──► vector + full-text search ──► RRF
+              ──► sources shown at once ──► rerank ──► streamed answer with [n] citations
+
+Agent:        Task ──► agent model plans ──► tool call ──► result ──► tool call ──► … ──► final answer
+              (list_documents, search_documents, read_document, extract, generate, check, calc;
+               each call is a step in the chat; extract, generate and check read with the answer model)
 ```
 
 Indexing runs on one background worker so it never competes with itself for the embedding model; dropped files go to the front of the queue. Extraction, chunking, reranking, prompt-injection hardening and the model providers come from askyourdocs. The SQLite index is CGo-free (`modernc.org/sqlite` with its bundled sqlite-vec) and implements `askyourdocs.VectorStore`.
