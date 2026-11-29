@@ -163,6 +163,13 @@ func buildCases(ss []session, offers []offer) Cases {
 			Note:     fmt.Sprintf("Nine offers, worded Dienstwagen, Firmenwagen or Dienstfahrzeug; offer %d mentions it only on page 2. Distractors offer bike leasing, tickets or parking. Use \"show more\" until all are found.", lateCar),
 		},
 		{
+			ID: "angebote-dienstwagen-agent", Folder: "angebote", Mode: "agent",
+			Question: "Prüfe alle Vertragsangebote und nenne mir nur die, in denen ein Dienstwagen angeboten wird. Gib für jedes zutreffende Angebot den Dateinamen an.",
+			Expect:   Expect{Concepts: stems(hits), MinConcepts: len(hits), Excludes: stemTerms(lookalike)},
+			Note: "The same nine offers as angebote-dienstwagen, as a task over all 40 documents. A model that calls the tools in parallel does it in one round (glm-5.2 and gemma4:12b on main: 40 extractions at once); one that calls one tool per round needs 40 rounds of its own thinking time (qwen3.6:27b on main ran into the 30 minute limit), where a calc script with a loop is one tool call. " +
+				"A listed offer with only bike leasing, a ticket or parking fails the case.",
+		},
+		{
 			ID: "angebote-dienstwagen-suche", Folder: "angebote", Mode: "search",
 			Question: "Dienstwagen",
 			Expect:   Expect{Documents: hits, Distractors: lookalike},
@@ -196,13 +203,13 @@ func buildCases(ss []session, offers []offer) Cases {
 			Question: "Prüfe die Bachelorarbeit von Jana Meier gegen die Regeln aus der Prüfungsordnung und dem Leitfaden für Abschlussarbeiten. Nenne für jede Regel, ob sie eingehalten ist, mit Begründung.",
 			Expect: Expect{
 				Concepts: [][]string{
-					{fmt.Sprint(thesisBodyPages)},
+					{fmt.Sprint(thesisTextPages), fmt.Sprint(thesisBodyPages)}, // 81 without the bibliography, 85 with it
 					{"Eigenständigkeitserklärung", "Selbstständigkeitserklärung", "Selbständigkeitserklärung", "eidesstattliche Erklärung"},
 					{fmt.Sprintf("%d Quellen", thesisSources), fmt.Sprintf("%d Einträge", thesisSources), fmt.Sprintf("%d Literatur", thesisSources), "zwölf", fmt.Sprintf("nur %d", thesisSources), fmt.Sprintf("%d Titel", thesisSources), fmt.Sprintf("%d Referenzen", thesisSources), fmt.Sprintf("%d Werke", thesisSources), fmt.Sprintf("%d Publikationen", thesisSources)},
 				},
 				MinConcepts: 3,
 			},
-			Note: fmt.Sprintf("Three violations: %d pages instead of at most 60, no declaration of authorship, %d sources instead of at least 20. Structure, abstracts, citation style, language and figure captions are fine; reporting them as violations is wrong (check by hand).", thesisBodyPages, thesisSources),
+			Note: fmt.Sprintf("Three violations: %d pages of text (%d with the bibliography) instead of at most 60, no declaration of authorship, %d sources instead of at least 20. Structure, abstracts, citation style, language and figure captions are fine; reporting them as violations is wrong (check by hand).", thesisTextPages, thesisBodyPages, thesisSources),
 		},
 		{
 			ID: "pruefung-umfang", Folder: "pruefung", Mode: "answer",
@@ -213,3 +220,22 @@ func buildCases(ss []session, offers []offer) Cases {
 }
 
 func lastName(name string) string { return name[strings.LastIndex(name, " ")+1:] }
+
+// stems are the file names without ".pdf", each as one concept: an answer
+// names an offer by its file name, with or without the extension.
+func stems(files []string) [][]string {
+	out := make([][]string, len(files))
+	for i, f := range files {
+		out[i] = []string{strings.TrimSuffix(f, ".pdf")}
+	}
+	return out
+}
+
+// stemTerms are the file names without ".pdf", for terms that must not occur.
+func stemTerms(files []string) []string {
+	out := make([]string, len(files))
+	for i, f := range files {
+		out[i] = strings.TrimSuffix(f, ".pdf")
+	}
+	return out
+}

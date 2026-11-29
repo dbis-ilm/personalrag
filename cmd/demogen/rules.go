@@ -20,7 +20,11 @@ const (
 	guideFile       = "leitfaden-abschlussarbeiten.pdf"
 	thesisFile      = "bachelorarbeit-jana-meier.docx"
 	thesisBodyPages = 85 // without appendix; the regulations allow at most 60
-	thesisSources   = 12 // the guide asks for at least 20
+	// The regulations count without appendix and lists, so the text is what
+	// stands before the bibliography: 81 pages, 85 with the bibliography.
+	thesisBibliographyPage = 82
+	thesisTextPages        = thesisBibliographyPage - 1
+	thesisSources          = 12 // the guide asks for at least 20
 )
 
 type rulesDoc struct {
@@ -89,7 +93,7 @@ func thesis() []string {
 	}{
 		{"1 Einleitung", 1}, {"2 Grundlagen", 6}, {"2.1 Zeitreihendaten", 6}, {"2.2 Indexstrukturen", 14},
 		{"3 Konzept", 27}, {"4 Umsetzung", 45}, {"5 Evaluation", 63}, {"6 Fazit", 79},
-		{"Literaturverzeichnis", 82}, {"Anhang A: Messergebnisse", thesisBodyPages + 1},
+		{"Literaturverzeichnis", thesisBibliographyPage}, {"Anhang A: Messergebnisse", thesisBodyPages + 1},
 	}
 	sources := []string{
 		"Bayer, R.; McCreight, E. (1972): Organization and Maintenance of Large Ordered Indexes. Acta Informatica 1(3), S. 173-189.",
