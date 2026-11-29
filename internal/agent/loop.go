@@ -144,6 +144,14 @@ func resultText(out any) (id int64, document, text string) {
 			}
 		}
 		return o.Document.ID, o.Document.Name, strings.Join(parts, "\n")
+	case GenerateOut:
+		var parts []string
+		for _, p := range o.Parts {
+			if !rag.IsNothingFound(p.Result) {
+				parts = append(parts, p.Result)
+			}
+		}
+		return o.Document.ID, o.Document.Name, strings.Join(parts, "\n\n")
 	case ReadDocumentOut:
 		return o.Document.ID, o.Document.Name, o.Text
 	}
@@ -188,7 +196,8 @@ func (s *Server) Tools(g *genkit.Genkit) []ai.ToolRef {
 		defineTool(g, s, "list_documents", "Lists documents (id, name, format, pages, status), filterable by collection, folder, format and modification date, paged. Use it to cover every document of a collection.", s.listDocuments),
 		defineTool(g, s, "search_documents", search, s.searchDocuments),
 		defineTool(g, s, "extract", "Runs an instruction over one document with the local model and returns only the result per part, e.g. 'list the names under Anwesend, one per line'. Prefer it over reading long documents. pages limits it to part of the document, stop_after_match ends it at the first part with a result. Without them it reads the whole document: slow, and text elsewhere that merely resembles what is asked can produce false results.", s.extract),
-		defineTool(g, s, "check", "Checks one document against the rules of another (e.g. a thesis against examination regulations) with the local model: per rule met, violated or cannot tell, with reason and page. Numbers and required items are decided by evaluating the rule, not by the model. Rules in several documents: call it once per rule document. Rules marked cannot tell still need reading (extract, read_document).", s.check),
+		defineTool(g, s, "generate", "Creates content from one document with the local model: exam questions, a summary, an explanation. Grounded in the document text, with page references; its own additions are marked \"Ergänzung:\". Works also when the document text stays on this computer. pages limits it to a chapter; a long document is split and each part is handled on its own, so ask per chapter for a coherent result.", s.generate),
+		defineTool(g, s, "check", "Checks one document against the rules of another (e.g. a thesis against examination regulations) with the local model: per rule met, violated or cannot tell, with reason and page. Numbers and required items are decided by evaluating the rule, not by the model; rules about style, language or structure are judged by the model and count only with a quote that is in the document (judged: true). Rules in several documents: call it once per rule document. Rules marked cannot tell still need reading (extract, read_document).", s.check),
 	}
 	if !s.noText {
 		tools = append(tools, defineTool(g, s, "read_document", "Returns the text of one document, paged by characters, with [Page n] markers; optionally only some pages.", s.readDocument))
@@ -253,6 +262,7 @@ const agentSystem = instructions + `
 You are the assistant inside PersonalRAG and work only with the tools above. Plan the steps the task needs, then carry them out.
 - For "all", "every", lists, counts and tables: cover every relevant document (list_documents, then extract or read_document per document). Do not stop after a few.
 - When the same extraction runs over many documents, call the tool by hand on one or two of them first, to see where the information sits (then pass pages or stop_after_match) and what the result looks like. Do not go on by hand for the rest.
+- To write something from a document (exam questions, a summary, an explanation), use generate on that document, with pages for the chapter asked for. It works also when you cannot read the text. Do not write such content from search snippets or from memory, and do not take over what it marks "Ergänzung:" as a statement of the document.
 - To check a document against rules from other documents, use check (once per rule document), not search snippets. It decides numbers and required items itself; read what it reports as "cannot tell" with extract or read_document before you answer, and never report a rule as met or violated without a reason from the documents.
 - Before counting, clean each document's result: one item per line, drop headings and empty results, and count an item at most once per document unless the task asks for occurrences.
 - For many documents, then write one calc script: it loops over list_documents(...)["documents"], calls extract(document_id=..., instruction=...) (or read_document) in the loop, cleans and counts the results and returns the table. That is one tool call instead of one per document, and the document text stays in the script. The functions take the tools' keyword arguments; a failing call returns {"error": ...}, so check for it, and report documents that failed. Never copy tool results into code by hand: take them from the loop, from outputs or from the variables of an earlier calc call.

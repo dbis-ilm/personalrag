@@ -70,8 +70,10 @@ type Engine struct {
 	qaMore     ai.Prompt
 	condense   ai.Prompt
 	extract    ai.Prompt
+	generate   ai.Prompt
 	checkRules ai.Prompt
 	checkFacts ai.Prompt
+	checkJudge ai.Prompt
 }
 
 // New wires the engine. llm may be nil (search-only mode).
@@ -82,10 +84,12 @@ func New(g *genkit.Genkit, st *store.Store, llm ai.Model, llmConfig any) (*Engin
 	e.qaMore = genkit.LookupPrompt(g, "qa_more")
 	e.condense = genkit.LookupPrompt(g, "condense")
 	e.extract = genkit.LookupPrompt(g, "extract")
+	e.generate = genkit.LookupPrompt(g, "generate")
 	e.checkRules = genkit.LookupPrompt(g, "check_rules")
 	e.checkFacts = genkit.LookupPrompt(g, "check_facts")
-	if e.rerank == nil || e.qa == nil || e.qaMore == nil || e.condense == nil || e.extract == nil || e.checkRules == nil || e.checkFacts == nil {
-		return nil, errors.New("prompts rerank/qa/qa_more/condense/extract/check_rules/check_facts not loaded")
+	e.checkJudge = genkit.LookupPrompt(g, "check_judge")
+	if e.rerank == nil || e.qa == nil || e.qaMore == nil || e.condense == nil || e.extract == nil || e.generate == nil || e.checkRules == nil || e.checkFacts == nil || e.checkJudge == nil {
+		return nil, errors.New("prompts rerank/qa/qa_more/condense/extract/generate/check_rules/check_facts/check_judge not loaded")
 	}
 	return e, nil
 }
@@ -365,6 +369,19 @@ func (e *Engine) ExtractPart(ctx context.Context, instruction, document, part, t
 	return strings.TrimSpace(resp.Text()), nil
 }
 
+// GeneratePart carries out task (exam questions, a summary, an explanation)
+// on one part of a document with the answer model. The prompt grounds the
+// result in the text, cites pages and marks additions. part labels it, as
+// for ExtractPart.
+func (e *Engine) GeneratePart(ctx context.Context, task, document, part, text string) (string, error) {
+	return e.runPrompt(ctx, e.generate, map[string]any{
+		"task":     askyourdocs.SanitizeUntrusted(task),
+		"document": askyourdocs.SanitizeUntrusted(document),
+		"part":     part,
+		"text":     askyourdocs.WrapUntrusted("document", text),
+	})
+}
+
 // CheckRulesPart asks the answer model for the checkable rules in one part
 // of a rule document; scope says which rules count (may be empty). The
 // answer is JSON, see the check_rules prompt.
@@ -386,6 +403,18 @@ func (e *Engine) CheckFactsPart(ctx context.Context, questions, document, part, 
 		"document":  askyourdocs.SanitizeUntrusted(document),
 		"part":      part,
 		"text":      askyourdocs.WrapUntrusted("document", text),
+	})
+}
+
+// CheckJudgePart asks the answer model to judge rules about the content or
+// form of the document (one "name: rule" per line) on one part of it. The
+// answer is JSON, see the check_judge prompt.
+func (e *Engine) CheckJudgePart(ctx context.Context, rules, document, part, text string) (string, error) {
+	return e.runPrompt(ctx, e.checkJudge, map[string]any{
+		"rules":    askyourdocs.SanitizeUntrusted(rules),
+		"document": askyourdocs.SanitizeUntrusted(document),
+		"part":     part,
+		"text":     askyourdocs.WrapUntrusted("document", text),
 	})
 }
 

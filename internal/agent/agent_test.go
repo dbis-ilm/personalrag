@@ -428,3 +428,59 @@ func TestTextLocal(t *testing.T) {
 		t.Error("full search lost its text")
 	}
 }
+
+// generate runs over MCP and in the text-local mode, has its own cache
+// namespace (the same words as an extract instruction do not hit extract's
+// results) and limits itself to pages.
+func TestGenerate(t *testing.T) {
+	pdf, err := os.ReadFile("testdata/sitzung-4.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := setupWith(t, map[string][]byte{"sitzung-4.pdf": pdf})
+	id := f.ids["sitzung-4.pdf"]
+	task := "Liste die Namen unter Anwesend."
+
+	var ext ExtractOut
+	f.call(t, "extract", map[string]any{"document_id": id, "instruction": task, "pages": "1"}, &ext)
+	before := modelCalls.Load()
+	var gen GenerateOut
+	if msg := f.call(t, "generate", map[string]any{"document_id": id, "task": task, "pages": "1"}, &gen); msg != "" {
+		t.Fatal(msg)
+	}
+	if !gen.Found || len(gen.Parts) == 0 || modelCalls.Load() == before {
+		t.Fatalf("generate shared extract's cache or found nothing: %+v", gen)
+	}
+	for _, p := range gen.Parts {
+		if p.Cached {
+			t.Fatalf("part cached from another tool: %+v", p)
+		}
+	}
+	before = modelCalls.Load()
+	var again GenerateOut
+	f.call(t, "generate", map[string]any{"document_id": id, "task": task, "pages": "1"}, &again)
+	if modelCalls.Load() != before || !again.Parts[0].Cached {
+		t.Fatal("repeated generate did not come from the cache")
+	}
+
+	if msg := f.call(t, "generate", map[string]any{"document_id": id, "task": " "}, nil); !strings.Contains(msg, "empty task") {
+		t.Fatalf("empty task: %q", msg)
+	}
+	if msg := f.call(t, "generate", map[string]any{"document_id": f.ids["sitzung-1.md"] + 999, "task": task}, nil); msg == "" {
+		t.Fatal("unknown document accepted")
+	}
+
+	// Text stays local: no read_document, but generate is there and works.
+	local := f.srv.InApp().TextLocal()
+	var names []string
+	for _, tool := range local.Tools(f.g) {
+		names = append(names, tool.Name())
+	}
+	if slices.Contains(names, "read_document") || !slices.Contains(names, "generate") {
+		t.Fatalf("tools with text kept local: %v", names)
+	}
+	out, _, err := local.generate(context.Background(), GenerateIn{DocumentID: id, Task: task, Pages: "1"})
+	if err != nil || !out.Found {
+		t.Fatalf("generate with text kept local: %+v, %v", out, err)
+	}
+}

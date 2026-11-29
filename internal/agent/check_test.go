@@ -23,6 +23,11 @@ const checkRulesJSON = `[
  {"rule": "Es sind mindestens 20 Quellen anzugeben.", "where": "§ 4", "kind": "number", "variable": "sources", "question": "Wie viele Quellen?", "condition": "20 <= x"}
 ]`
 
+const styleRulesJSON = `[
+ {"rule": "Die Arbeit verwendet keine Umgangssprache.", "where": "§ 7", "kind": "content", "variable": "", "question": "", "condition": ""},
+ {"rule": "Die Arbeit wird bis Freitag abgegeben.", "where": "§ 8", "kind": "other", "variable": "", "question": "", "condition": ""}
+]`
+
 // checkModel plays the answer model of the check prompts: it lists the
 // fixed rules for a rule document, and finds "Seiten: N" and a mention of
 // the declaration in the checked document.
@@ -40,6 +45,17 @@ func checkModel(g *genkit.Genkit) ai.Model {
 		case strings.Contains(p, "Regelwerk: "):
 			if strings.Contains(p, "§ 1") {
 				answer = checkRulesJSON
+			} else if strings.Contains(p, "Stilregel") {
+				answer = styleRulesJSON
+			}
+		case strings.Contains(p, "Regeln (Name: Regel):"):
+			switch {
+			case strings.Contains(p, "voll krass"):
+				answer = `{"r1": {"verdict": "violated", "quote": "Das Ergebnis ist  voll krass gut.", "reason": "Umgangssprache"}}`
+			case strings.Contains(p, "sehr gut"):
+				answer = `{"r1": {"verdict": "met", "quote": "Das Ergebnis ist sehr gut", "reason": "sachlich"}}`
+			case strings.Contains(p, "ohne Urteil"):
+				answer = `{"r1": {"verdict": "violated", "quote": "Das steht nirgends im Text", "reason": "erfunden"}}`
 			}
 		case strings.Contains(p, "Fragen (Name: Frage):"):
 			facts := []string{}
@@ -191,5 +207,89 @@ func TestEvaluateUnreadable(t *testing.T) {
 	}
 	if got, _, _ := evaluate(r, []fact{{value: true}}, 2); got != verdictMet {
 		t.Fatalf("found despite unreadable parts: %s", got)
+	}
+}
+
+// Qualitative rules: the model judges them, but only a quote that is in the
+// document counts, and nothing found is "cannot tell", never "violated".
+func TestCheckContentRules(t *testing.T) {
+	f := setupWith(t, map[string][]byte{
+		"stil.md":     []byte("# Leitfaden\n\n§ 7 Stilregel: keine Umgangssprache.\n\n§ 8 Abgabe bis Freitag.\n"),
+		"krass.md":    []byte("# Arbeit C\n\n[Page 4]\n\nDas Ergebnis ist voll krass gut.\n"),
+		"sachlich.md": []byte("# Arbeit D\n\nDas Ergebnis ist sehr gut.\n"),
+		"erfunden.md": []byte("# Arbeit E\n\nText ohne Urteil.\n"),
+	})
+	eng, err := rag.New(f.g, f.st, checkModel(f.g), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := New(f.st, eng, "test")
+	run := func(doc string) []RuleResult {
+		out, _, err := server.check(context.Background(), CheckIn{DocumentID: f.ids[doc], ReferenceDocumentID: f.ids["stil.md"]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(out.Results) != 2 || out.Results[1].Verdict != verdictCannotTell || out.Results[1].Judged {
+			t.Fatalf("a rule about something outside the document is not judged: %+v", out.Results)
+		}
+		return out.Results
+	}
+	if r := run("krass.md")[0]; r.Verdict != verdictViolated || !r.Judged || !strings.Contains(r.Reason, "voll krass gut") {
+		t.Fatalf("quote with other spacing: %+v", r)
+	}
+	if r := run("sachlich.md")[0]; r.Verdict != verdictMet || !r.Judged {
+		t.Fatalf("met: %+v", r)
+	}
+	if r := run("erfunden.md")[0]; r.Verdict != verdictCannotTell || !strings.Contains(r.Reason, "no passage") {
+		t.Fatalf("a quote that is not in the document must not count: %+v", r)
+	}
+}
+
+func TestQuotePage(t *testing.T) {
+	text := "Einleitung\n[Page 1]\nDas ist  eins.\n[Page 2]\nDas ist zwei."
+	for _, c := range []struct {
+		quote, page string
+		ok          bool
+	}{
+		{"das ist eins", "1", true},
+		{"Das ist zwei.", "2", true},
+		{"Einleitung", "", true},
+		{"eins. Das ist zwei", "", true}, // across pages: found, page unknown
+		{"drei", "", false},
+		{"  ", "", false},
+	} {
+		if page, ok := quotePage(text, c.quote); page != c.page || ok != c.ok {
+			t.Errorf("%q: page %q ok %v, want %q %v", c.quote, page, ok, c.page, c.ok)
+		}
+	}
+}
+
+func TestJudge(t *testing.T) {
+	m := opinion{verdict: verdictMet, quote: "a", page: "2"}
+	v := opinion{verdict: verdictViolated, quote: "b", page: "3"}
+	for _, c := range []struct {
+		name string
+		ops  []opinion
+		unr  int
+		want string
+	}{
+		{"met", []opinion{m}, 0, verdictMet},
+		{"violated", []opinion{v}, 0, verdictViolated},
+		{"both", []opinion{m, v}, 0, verdictCannotTell},
+		{"nothing", nil, 0, verdictCannotTell},
+		{"nothing, parts unreadable", nil, 2, verdictCannotTell},
+	} {
+		if got, reason, _ := judge(c.ops, c.unr); got != c.want {
+			t.Errorf("%s: %s (%s), want %s", c.name, got, reason, c.want)
+		}
+	}
+	// Judgements without a verified quote or for unknown rules are dropped.
+	ids := map[string]bool{"r1": true}
+	got, err := parseOpinions(`{"r1": {"verdict": "met", "quote": "Das ist eins", "reason": "x"}, "r2": {"verdict": "met", "quote": "Das ist eins"}}`, "Das ist eins.", ids)
+	if err != nil || len(got) != 1 || got["r1"].verdict != verdictMet {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got, _ := parseOpinions(`{"r1": {"verdict": "unknown", "quote": "Das ist eins"}}`, "Das ist eins.", ids); len(got) != 0 {
+		t.Fatalf("unknown is a judgement: %+v", got)
 	}
 }

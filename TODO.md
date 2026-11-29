@@ -4,13 +4,10 @@ Open work on PersonalRAG, roughly by priority. Done items are removed; the histo
 
 ## Agent tools
 
-The in-app agent and the MCP server offer `list_collections`, `list_documents`, `read_document`, `search_documents` and `extract` (the in-app agent also `calc`). `extract` runs the local answer model with a
+The in-app agent and the MCP server offer `list_collections`, `list_documents`, `read_document`, `search_documents`, `extract`, `generate` and `check` (the in-app agent also `calc`). `extract` runs the local answer model with a
 prompt that forbids inventing anything. Two kinds of task are not covered well; the demo benchmark (`demo/cases.yaml`) shows both.
 
-- [ ] **`check`: qualitative rules and rule search.** `check(document_id, reference_document_id)` decides rules with a number or a required item (length, sources, declaration) in code; every other rule (style, language, structure) is reported as "cannot tell". Left: let the local model judge those with reason and page (risk: rules wrongly reported as violated, see the benchmark), take rules from a search (`reference_query` + `reference_collection_id`) instead of one document, and run the benchmark case `pruefung-regeln`.
-- [ ] **`generate`: create content from a document with the local model**
-  (exam questions, summaries, explanations). Grounded in the document, own additions marked, page references; injection protection as for `extract`. Needed above all with "document text stays on this computer", where the agent has no `read_document` and `extract` may not generate: exam questions are impossible there today. Separate cache namespace.
-- [ ] Offer `generate` in the in-app agent and over MCP; describe it in the agent instructions; keep it atomic (one tool, one step).
+- [ ] **`check`: rule search and more runs.** Qualitative rules are judged by the local model with a verified quote (`TestCheckBench` runs `check` directly on the demo thesis; one run each with gemma4:12b and glm-5.2 report no wrongly violated rule, but "Gliederung" and "Kurzfassung" often end as "cannot tell"). Left: take rules from a search (`reference_query` + `reference_collection_id`) instead of one document, repeated runs, and let the agent call `check` for every rule document (it called it once in `pruefung-regeln`).
 - [ ] Lower priority: `query_document(document_id, question, pages?)`, a discursive answer about one document with page references. The answer mode with a collection in scope covers most of it.
 - [ ] Later: stream long `generate` results (MCP progress notifications).
 - [ ] Store agent steps with the turn, so they survive a restart.
