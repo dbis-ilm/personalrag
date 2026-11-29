@@ -48,7 +48,9 @@ type demoCase struct {
 	Folder   string `yaml:"folder"`
 	Mode     string `yaml:"mode"`
 	Question string `yaml:"question"`
-	Expect   struct {
+	// TextLocal runs an agent case with "document text stays on this computer".
+	TextLocal bool `yaml:"text_local"`
+	Expect    struct {
 		Documents    []string       `yaml:"documents"`
 		Distractors  []string       `yaml:"distractors"`
 		Contains     []string       `yaml:"contains"`
@@ -462,6 +464,9 @@ func TestDemoBench(t *testing.T) {
 					t.Fatal(err)
 				}
 				server := New(st, eng2, "demo-bench").InApp()
+				if c.TextLocal {
+					server = server.TextLocal()
+				}
 				tools := server.Tools(g2)
 				var mu sync.Mutex
 				var steps []Step
@@ -494,6 +499,9 @@ func TestDemoBench(t *testing.T) {
 					}
 				}
 				o.note("%d Schritte, %d calc", len(steps), calcs)
+				if c.TextLocal {
+					o.note("Text lokal")
+				}
 				row(c, spec, o, time.Since(began))
 				t.Logf("answer %s [%s]:\n%s", c.ID, spec, answer)
 			}
