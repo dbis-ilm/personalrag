@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
@@ -48,7 +50,8 @@ type Result struct {
 // Search is the outcome of the retrieval step.
 type Search struct {
 	Results   []Result
-	VectorErr error // non-nil when only keyword search ran
+	VectorErr error    // non-nil when only keyword search ran
+	Expanded  []string // other words the keyword search also looked for
 }
 
 // Answer summarises a finished answer.
@@ -71,9 +74,13 @@ type Engine struct {
 	condense   ai.Prompt
 	extract    ai.Prompt
 	generate   ai.Prompt
+	expand     ai.Prompt
 	checkRules ai.Prompt
 	checkFacts ai.Prompt
 	checkJudge ai.Prompt
+
+	expMu    sync.Mutex
+	expCache map[string][]string // question → expansion words
 }
 
 // New wires the engine. llm may be nil (search-only mode).
@@ -85,11 +92,12 @@ func New(g *genkit.Genkit, st *store.Store, llm ai.Model, llmConfig any) (*Engin
 	e.condense = genkit.LookupPrompt(g, "condense")
 	e.extract = genkit.LookupPrompt(g, "extract")
 	e.generate = genkit.LookupPrompt(g, "generate")
+	e.expand = genkit.LookupPrompt(g, "expand")
 	e.checkRules = genkit.LookupPrompt(g, "check_rules")
 	e.checkFacts = genkit.LookupPrompt(g, "check_facts")
 	e.checkJudge = genkit.LookupPrompt(g, "check_judge")
-	if e.rerank == nil || e.qa == nil || e.qaMore == nil || e.condense == nil || e.extract == nil || e.generate == nil || e.checkRules == nil || e.checkFacts == nil || e.checkJudge == nil {
-		return nil, errors.New("prompts rerank/qa/qa_more/condense/extract/generate/check_rules/check_facts/check_judge not loaded")
+	if e.rerank == nil || e.qa == nil || e.qaMore == nil || e.condense == nil || e.extract == nil || e.generate == nil || e.expand == nil || e.checkRules == nil || e.checkFacts == nil || e.checkJudge == nil {
+		return nil, errors.New("prompts rerank/qa/qa_more/condense/extract/generate/expand/check_rules/check_facts/check_judge not loaded")
 	}
 	return e, nil
 }
@@ -120,6 +128,115 @@ func (e *Engine) Search(ctx context.Context, question, collectionID string) (Sea
 	return e.SearchN(ctx, question, collectionID, maxSources)
 }
 
+// expandedKeywordWeight is the weight of the keyword list in the fusion when
+// the words of the question hit hardly anything (fewer than sparseKeywordHits
+// chunks) and other words were searched for: the documents then use other
+// words than the question, and what the keyword list finds with them is the
+// evidence the vector search cannot give for a single word against long
+// passages. A probe over 40 near-identical letters: first page 4 of 8 right
+// without, 8 of 8 with.
+const expandedKeywordWeight = 2
+
+// sparseKeywordHits is the number of chunks the question's own words must hit
+// to count as found. With more, the keyword search already works, and the
+// other words only add to it with the normal weight: with the extra weight
+// the generic ones ("Gäste" for "Gast") pushed the right minutes off the first
+// page.
+const sparseKeywordHits = candidatesPerList / 2
+
+// expandTimeout bounds the model call that finds other words; a search never
+// waits longer for it.
+const expandTimeout = 10 * time.Second
+
+// maxExpansions is how many other words the keyword search looks for.
+const maxExpansions = 6
+
+// maxExpansionShare is the largest share of the documents an other word may
+// stand in. A word in most documents ("Gäste" in every protocol) does not tell
+// them apart, and with the extra weight of the keyword list it pushes the
+// right document off the first page.
+const maxExpansionShare = 0.3
+
+// expansions returns other words for the question's words (synonyms, other
+// spellings, English terms) for the keyword search, or nil without an answer
+// model, on an error or a timeout: then the search is the plain one. The
+// answer is remembered per question, since "show more" searches again.
+func (e *Engine) expansions(ctx context.Context, question, collectionID string) []string {
+	if e.llm == nil {
+		return nil
+	}
+	key := collectionID + "\x00" + question
+	e.expMu.Lock()
+	words, ok := e.expCache[key]
+	e.expMu.Unlock()
+	if ok {
+		return words
+	}
+	cctx, cancel := context.WithTimeout(ctx, expandTimeout)
+	defer cancel()
+	raw, err := e.runPrompt(cctx, e.expand, map[string]any{"question": askyourdocs.SanitizeUntrusted(question)})
+	if err != nil {
+		slog.WarnContext(ctx, "query expansion failed, plain keyword search", "err", err)
+		return nil
+	}
+	words = e.rareWords(ctx, parseExpansions(raw, question), collectionID)
+	e.expMu.Lock()
+	if e.expCache == nil || len(e.expCache) >= 256 {
+		e.expCache = map[string][]string{}
+	}
+	e.expCache[key] = words
+	e.expMu.Unlock()
+	return words
+}
+
+// rareWords keeps the words that stand in at most maxExpansionShare of the
+// documents; a word that cannot be counted is kept out.
+func (e *Engine) rareWords(ctx context.Context, words []string, collectionID string) []string {
+	var out []string
+	for _, w := range words {
+		share, err := e.st.KeywordDocShare(ctx, w, collectionID)
+		if err != nil {
+			slog.WarnContext(ctx, "counting documents for an other word failed", "word", w, "err", err)
+			continue
+		}
+		if share <= maxExpansionShare {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// parseExpansions reads the model's comma-separated words: single words of
+// letters, digits and hyphens, none that the question has already, at most
+// maxExpansions. Anything else the model writes is dropped, so the answer
+// cannot add syntax to the keyword query.
+func parseExpansions(raw, question string) []string {
+	asked := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(question), func(r rune) bool { return !isWordRune(r) }) {
+		asked[w] = true
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, w := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
+		w = strings.TrimSpace(w)
+		w = strings.Trim(w, "-*•.\"' ")
+		low := strings.ToLower(w)
+		if w == "" || len([]rune(w)) > 30 || strings.ContainsFunc(w, func(r rune) bool { return !isWordRune(r) }) || asked[low] || seen[low] {
+			continue
+		}
+		seen[low] = true
+		out = append(out, w)
+		if len(out) == maxExpansions {
+			break
+		}
+	}
+	return out
+}
+
+func isWordRune(r rune) bool {
+	return r == '-' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= 'À' && r <= 'ÿ'
+}
+
 // SearchN is Search for up to n results; the candidate lists grow with n.
 // Deeper lists can reorder the fused ranking slightly, so a caller paging
 // through results should skip chunks it has already shown.
@@ -134,6 +251,16 @@ func (e *Engine) SearchN(ctx context.Context, question, collectionID string, n i
 	kw, err := e.st.KeywordSearch(ctx, question, candidates, collectionID, store.GermanStopWords)
 	if err != nil {
 		return out, fmt.Errorf("keyword search: %w", err)
+	}
+	kwWeight := 1.0
+	if out.Expanded = e.expansions(ctx, question, collectionID); len(out.Expanded) > 0 {
+		if len(kw) < sparseKeywordHits {
+			kwWeight = expandedKeywordWeight
+		}
+		kw, err = e.st.KeywordSearch(ctx, question+" "+strings.Join(out.Expanded, " "), candidates, collectionID, store.GermanStopWords)
+		if err != nil {
+			return out, fmt.Errorf("keyword search: %w", err)
+		}
 	}
 
 	byID := map[int64]store.Hit{}
@@ -151,7 +278,7 @@ func (e *Engine) SearchN(ctx context.Context, question, collectionID string, n i
 	}
 	fused := askyourdocs.ReciprocalRankFusion([]askyourdocs.RankedList{
 		{Docs: toDocs(vec), Weight: 1},
-		{Docs: toDocs(kw), Weight: 1},
+		{Docs: toDocs(kw), Weight: kwWeight},
 	}, 60, n)
 
 	for i, f := range fused {

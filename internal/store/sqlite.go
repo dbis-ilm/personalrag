@@ -458,6 +458,33 @@ func (s *Store) KeywordSearch(ctx context.Context, query string, k int, collecti
 	return s.queryHits(ctx, q, args...)
 }
 
+// KeywordDocShare is the share of the documents (of a collection, or of all
+// when collectionID is "") that contain word as a prefix, 0 to 1. A word that
+// stands in most documents tells them apart no better than a stop word.
+func (s *Store) KeywordDocShare(ctx context.Context, word, collectionID string) (float64, error) {
+	match := FTSQuery(word, nil)
+	if match == "" {
+		return 0, nil
+	}
+	scope, args := "", []any{}
+	if collectionID != "" {
+		scope = ` AND d.collection_id = ?`
+		args = append(args, collectionID)
+	}
+	var total, with int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT c.document_id) FROM chunks c JOIN documents d ON d.id = c.document_id WHERE 1=1`+scope, args...).Scan(&total); err != nil {
+		return 0, err
+	}
+	if total == 0 {
+		return 0, nil
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT c.document_id) FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid JOIN documents d ON d.id = c.document_id WHERE chunks_fts MATCH ?`+scope,
+		append([]any{match}, args...)...).Scan(&with); err != nil {
+		return 0, err
+	}
+	return float64(with) / float64(total), nil
+}
+
 // FTSQuery turns free text into an FTS5 expression: quoted phrases stay
 // phrases, keywords of four or more characters become prefix terms.
 func FTSQuery(text string, stopWords map[string]bool) string {

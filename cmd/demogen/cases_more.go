@@ -36,6 +36,7 @@ func amountGroup(cents int) []string {
 // amounts (calc) or read many documents of a personal collection.
 func moreCases() []Case {
 	fixed := fixedYearCents()
+	carHits, carLookalikes := carFiles(buildOffers())
 	const invoiceFileA, invoiceFileB = "rechnung-zahnarzt-2026-03.pdf", "rechnung-waschmaschine-reparatur.pdf"
 
 	return []Case{
@@ -150,6 +151,53 @@ func moreCases() []Case {
 				Excludes:    []string{"two-phase commit", "2PC", "Koordinator", "coordinator"},
 			},
 			Note: "generate with an explanation for beginners; the notes are in English, the task in German. Two-phase commit (chapter 6) is a different protocol.",
+		},
+
+		// ---- other words than the document's ----
+		{
+			ID: "angebote-firmenwagen-suche", Folder: "angebote", Mode: "search", BenchmarkOnly: true,
+			Question: "Firmenwagen",
+			Expect:   Expect{Documents: carHits, Distractors: carLookalikes},
+			Note:     "As angebote-dienstwagen-suche, with another word for the same thing: only some offers say Firmenwagen.",
+		},
+		{
+			ID: "angebote-firmenauto-suche", Folder: "angebote", Mode: "search", BenchmarkOnly: true,
+			Question: "Firmenauto",
+			Expect:   Expect{Documents: carHits, Distractors: carLookalikes},
+			Note:     "No offer says Firmenauto; the search has to find the nine company cars through the meaning.",
+		},
+		{
+			ID: "unterlagen-vorauszahlung-strom", Folder: "unterlagen", Mode: "answer", BenchmarkOnly: true,
+			Question: "Wie hoch ist meine monatliche Vorauszahlung für Strom?",
+			Expect:   Expect{Documents: []string{"stromvertrag.pdf"}, Distractors: []string{rentFile}, Contains: []string{"78,00"}},
+			Note:     "The contract calls it Abschlag; the rental contract has a Vorauszahlung as well (for the service charges).",
+		},
+		{
+			ID: "unterlagen-autoversicherung", Folder: "unterlagen", Mode: "answer", BenchmarkOnly: true,
+			Question: "Was kostet meine Autoversicherung im Jahr?",
+			Expect:   Expect{Documents: []string{carInsFile}, Distractors: []string{"haftpflichtversicherung.pdf"}, Contains: []string{"412,50"}},
+			Note:     "The policy says Kfz-Haftpflicht und Teilkasko, not Auto.",
+		},
+		{
+			ID: "unterlagen-smartphone-ende", Folder: "unterlagen", Mode: "answer", BenchmarkOnly: true,
+			Question: "Wann läuft mein Smartphone-Vertrag aus?",
+			Expect:   Expect{Documents: []string{phoneFile}, MinConcepts: 1, Concepts: [][]string{dates(28, "Februar", 2, 2027)}},
+			Note:     "The contract is a Mobilfunkvertrag with a Mindestlaufzeit.",
+		},
+		{
+			ID: "unterlagen-sportstudio-bindung", Folder: "unterlagen", Mode: "answer", BenchmarkOnly: true,
+			Question: "Wie lange bin ich an mein Sportstudio gebunden?",
+			Expect:   Expect{Documents: []string{gymFile}, MinConcepts: 1, Concepts: [][]string{dates(31, "Mai", 5, 2027)}},
+			Note:     "The contract is a Mitgliedsvertrag of a Fitnessstudio; the binding is its Mindestlaufzeit.",
+		},
+		{
+			ID: "skript-verklemmung", Folder: "skript", Mode: "answer", BenchmarkOnly: true,
+			Question: "Wie erkennt ein Datenbanksystem Verklemmungen?",
+			Expect: Expect{
+				Documents: []string{scriptFile}, MinConcepts: 2,
+				Concepts: [][]string{{"wait-for", "Wartegraph", "Warte-Graph"}, {"Zyklus", "cycle", "Zyklen"}},
+			},
+			Note: "English notes say deadlock and wait-for graph; the question says Verklemmung.",
 		},
 	}
 }
