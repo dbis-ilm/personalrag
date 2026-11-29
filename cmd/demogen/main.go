@@ -166,7 +166,7 @@ func buildCases(ss []session, offers []offer) Cases {
 			ID: "angebote-dienstwagen-agent", Folder: "angebote", Mode: "agent",
 			Question: "Prüfe alle Vertragsangebote und nenne mir nur die, in denen ein Dienstwagen angeboten wird. Gib für jedes zutreffende Angebot den Dateinamen an.",
 			Expect:   Expect{Concepts: stems(hits), MinConcepts: len(hits), Excludes: stemTerms(lookalike)},
-			Note: "The same nine offers as angebote-dienstwagen, as a task over all 40 documents: one by one that is 40 reads or extractions (the in-app agent stops after 60 model turns), in a calc script one tool call. " +
+			Note: "The same nine offers as angebote-dienstwagen, as a task over all 40 documents. A model that calls the tools in parallel does it in one round (glm-5.2 and gemma4:12b on main: 40 extractions at once); one that calls one tool per round needs 40 rounds of its own thinking time (qwen3.6:27b on main ran into the 30 minute limit), where a calc script with a loop is one tool call. " +
 				"A listed offer with only bike leasing, a ticket or parking fails the case.",
 		},
 		{
