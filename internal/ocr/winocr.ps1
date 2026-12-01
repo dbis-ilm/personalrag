@@ -20,6 +20,14 @@ function Save($obj) {
     [IO.File]::WriteAllText($Out, $json, (New-Object Text.UTF8Encoding $false))
 }
 
+# The message of the innermost exception: a failed task wraps it in an
+# AggregateException that only says "One or more errors occurred".
+function Msg($err) {
+    $e = $err.Exception
+    while ($null -ne $e.InnerException) { $e = $e.InnerException }
+    $e.Message
+}
+
 function Fail($code, $message) {
     Save @{ ok = $false; code = $code; error = $message }
     exit 0
@@ -84,7 +92,7 @@ try {
         $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($Path)) ([Windows.Storage.StorageFile])
         $doc = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
     } catch {
-        Fail 'open' ('the PDF cannot be opened (damaged or protected by a password): ' + $_.Exception.Message)
+        Fail 'open' ('the PDF cannot be opened (damaged or protected by a password): ' + (Msg $_))
     }
 
     $maxSide = [Math]::Min([double]$engine::MaxImageDimension, 5000.0)
@@ -125,5 +133,5 @@ try {
     }
     Save @{ ok = $true; engine = $tag; languages = $installed; pages = $pages.ToArray() }
 } catch {
-    Fail 'failed' $_.Exception.Message
+    Fail 'failed' (Msg $_)
 }

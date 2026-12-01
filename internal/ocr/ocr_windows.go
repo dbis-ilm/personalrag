@@ -53,7 +53,12 @@ func status() string {
 }
 
 func recognize(ctx context.Context, path string) ([][]Line, error) {
-	res, err := run(ctx, "-Path", path, "-MaxPages", strconv.Itoa(MaxPages))
+	// StorageFile.GetFileFromPathAsync wants an absolute path with backslashes.
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	res, err := run(ctx, "-Path", abs, "-MaxPages", strconv.Itoa(MaxPages))
 	if err != nil {
 		return nil, err
 	}
