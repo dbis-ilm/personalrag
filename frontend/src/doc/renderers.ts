@@ -68,7 +68,8 @@ async function renderPdf(host: HTMLElement, data: ArrayBuffer, width: number): P
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
   // getDocument transfers the buffer to the worker; keep the cached one.
-  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)) })
+  // wasmUrl: decoders for JPEG 2000 / JBIG2 scans and ICC profiles (see vite.config.ts).
+  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), wasmUrl: new URL('pdfjs/wasm/', document.baseURI).href })
   const doc = await task.promise
   const first = await doc.getPage(1)
   const base = first.getViewport({ scale: 1 })
