@@ -252,3 +252,22 @@ func TestColName(t *testing.T) {
 		}
 	}
 }
+
+// A merged title row alone in its block is written once, and a share shows
+// two decimals at most.
+func TestBannerAndPercent(t *testing.T) {
+	banner := Cell{Text, "Haushalt 2026"}
+	wb := &Workbook{Sheets: []Sheet{{Name: "S", Rows: [][]Cell{{banner, banner, banner}}}}}
+	var text []string
+	for _, p := range wb.Paragraphs() {
+		text = append(text, p.Text)
+	}
+	if got := strings.Join(text, "\n"); strings.Count(got, "Haushalt 2026") != 1 {
+		t.Errorf("banner repeated: %q", got)
+	}
+	for in, want := range map[float64]string{0.294712765021554: "29.47%", 0.125: "12.5%", 1: "100%", 0.00004: "0%"} {
+		if got := percentText(in); got != want {
+			t.Errorf("percentText(%v) = %q, want %q", in, got, want)
+		}
+	}
+}

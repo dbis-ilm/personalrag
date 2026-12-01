@@ -134,6 +134,12 @@ func (b block) paragraphs(sheet string, page int) []askyourdocs.Paragraph {
 	width := len(rows[0])
 	where := fmt.Sprintf("%s!%s%d:%s%d", sheet, colName(b.col0), b.row0+1, colName(b.col0+width-1), b.row0+len(rows))
 
+	// A banner alone in its block (a merged title row) is one value, not one
+	// per merged column.
+	if len(rows) == 1 && width > 1 && distinct(rows[0]) == 1 {
+		rows = [][]Cell{rows[0][:1]}
+	}
+
 	// Title rows: a lone cell above a row with several cells.
 	title := ""
 	for len(rows) >= 3 && distinct(rows[0]) == 1 && distinct(rows[1]) > 1 && len(title) < 200 {

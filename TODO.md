@@ -39,9 +39,12 @@ What would make the app useful day to day, in order of benefit.
 - [ ] Harder answer-mode cases and a scanned document: the answer cases added so far all pass with gemma4:12b, so they only guard against regressions. Questions over several documents, numbers to combine, and a scanned invoice in `unterlagen` (it has no scan).
 - [ ] Check the demo and the setup wizard in the running app on all three systems (screenshots for the README).
 - [ ] Check how well models follow the collection notes.
+- [ ] Run the new spreadsheet cases (`tabellen-*`) with several models; none has been run yet. Add a wide table (over 200 characters of column names) and a table without a header row to the `tabellen` demo.
 
 ## Text extraction and search
 
+- [ ] Check in the running app (needs `wails3 build`): scanned PDFs no longer show blank pages in the source panel (the pdf.js `wasmUrl` fix is only proven in Node; if pages stay blank, suspect many large canvases in WKWebView), and the "Text" view in the source panel and the Sources view works for OCR files, Excel and Office files. Maybe switch to "Text" automatically for documents read by OCR.
+- [ ] Spreadsheets, phase 2 (concept in `docs/spreadsheets.md`): CSV/TSV, explicit Excel tables (`xl/tables`) as column names, "sheet" instead of "page" in page references, a `read_sheet` tool for exact cell ranges.
 - [ ] OCR: keep line breaks in lists; a scanned participant list comes out as one paragraph and names run together.
 - [ ] askyourdocs: page-level column detection (gutters over many lines, XY-cut) for two-column articles whose lines sit on different baselines; equal-length lists side by side are taken for a table today.
 - [ ] Search with other words: the model names synonyms for the keyword search (first page of "Firmenwagen" 4 of 9 offers right before, 8 of 9 now, see [docs/benchmarking.md](docs/benchmarking.md)). Open: a sentence like "Wer bekommt ein Auto von der Firma?" stays at 2 of 8 (the model names only general words), a long question gets noise words, and the vector search is weak for single words against long passages; a model that rates the first 20 hits instead of 8 could help.
