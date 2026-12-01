@@ -24,3 +24,9 @@ export function sourceLocation(s: Located): string {
 export function sourcePages(s: Located): string {
   return s.pages || (s.location.match(LEGACY_PAGES)?.[1] ?? '')
 }
+
+// hasTextView: the panel can show the extracted text of every format whose
+// file is not already plain text (scans read by OCR, spreadsheets, slides).
+export function hasTextView(file: string): boolean {
+  return !/\.(txt|md|markdown)$/i.test(file)
+}

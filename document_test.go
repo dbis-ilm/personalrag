@@ -83,9 +83,19 @@ func TestDocumentMiddleware(t *testing.T) {
 	if rec := get("GET", doc(indexed)+"&as=html"); rec.Code != http.StatusNotFound {
 		t.Errorf("html view of a non-office file: %d", rec.Code)
 	}
+	// The extracted text works for every format; it is plain text, not markup.
+	if rec := get("GET", doc(sheet)+"&as=text"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<b onclick="x">Q3</b>`) ||
+		rec.Header().Get("Content-Type") != "application/octet-stream" {
+		t.Errorf("xlsx text: %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := get("GET", doc(secret)+"&as=text"); rec.Code != http.StatusNotFound {
+		t.Errorf("text of a file outside the index: %d", rec.Code)
+	}
 	os.WriteFile(sheet, []byte("broken"), 0o644)
-	if rec := get("GET", doc(sheet)+"&as=html"); rec.Code != http.StatusUnprocessableEntity {
-		t.Errorf("broken xlsx view: %d", rec.Code)
+	for _, as := range []string{"html", "text"} {
+		if rec := get("GET", doc(sheet)+"&as="+as); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("broken xlsx %s: %d", as, rec.Code)
+		}
 	}
 
 	if rec := get("POST", doc(indexed)); rec.Code != http.StatusMethodNotAllowed {

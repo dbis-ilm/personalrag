@@ -430,3 +430,7 @@ mark.doc-hl { background: var(--mark); color: inherit; border-radius: 2px; box-s
 .doc-office .sheet h1 { font-size: 13px; font-weight: 650; display: inline-block; margin: 0 0 6px; padding: 3px 10px; border-radius: 6px; background: var(--surface); }
 .doc-office .sheet .doc-table { background: var(--surface); }
 .doc-office .sheet tr[data-row]::before { content: attr(data-row); display: table-cell; padding: 3px 6px; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Sources view: extracted text of one document */
+.extracted-cell { background: var(--surface-2); padding: 8px 12px; }
+.extracted-text { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 12px 14px; }

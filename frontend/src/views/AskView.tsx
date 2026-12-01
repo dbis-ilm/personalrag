@@ -9,7 +9,7 @@ import { errorText } from '../App'
 import { fmtNumber, note, t } from '../i18n'
 import { caretAllows, emptyHistory, navigate, remember } from '../questionHistory'
 import { isMac } from '../platform'
-import { sourceLocation, sourcePages } from '../sourceLocation'
+import { sourceLocation, sourcePages, hasTextView } from '../sourceLocation'
 import DocumentView from '../doc/DocumentView'
 
 type Mode = 'answer' | 'search' | 'agent'
@@ -49,16 +49,17 @@ export default function AskView({
   const [active, setActive] = useState({ turn: 0, src: 0 })
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [previewOpen, setPreviewOpenState] = useState(() => readPref('previewOpen', true) && !narrow())
-  const [showExcerpt, setShowExcerptState] = useState(() => readPref('showExcerpt', false))
+  const [view, setViewState] = useState<PanelView>(() => readPref('showExcerpt', false) ? 'excerpt' : readPref('showText', false) ? 'text' : 'document')
   const [panelWidth, setPanelWidth] = useState(() => readNum('previewWidth', 520))
   const ownId = useRef('') // conversation this view just created; don't reload it
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [demoQuestions, setDemoQuestions] = useState<DemoQuestion[]>([])
 
-  const setShowExcerpt = (v: boolean) => {
-    setShowExcerptState(v)
-    writePref('showExcerpt', v)
+  const setView = (v: PanelView) => {
+    setViewState(v)
+    writePref('showExcerpt', v === 'excerpt')
+    writePref('showText', v === 'text')
   }
   // Dragging the panel's left edge resizes it; the width is remembered.
   const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -526,10 +527,11 @@ export default function AskView({
                 </button>
               </div>
               <div className="segmented segmented-sm preview-switch" role="group" aria-label={t('doc.view')}>
-                <button type="button" aria-pressed={!showExcerpt} onClick={() => setShowExcerpt(false)}>{t('doc.document')}</button>
-                <button type="button" aria-pressed={showExcerpt} onClick={() => setShowExcerpt(true)}>{t('doc.excerpt')}</button>
+                <button type="button" aria-pressed={view === 'document'} onClick={() => setView('document')}>{t('doc.document')}</button>
+                {hasTextView(current.file) && <button type="button" aria-pressed={view === 'text'} onClick={() => setView('text')}>{t('doc.text')}</button>}
+                <button type="button" aria-pressed={view === 'excerpt'} onClick={() => setView('excerpt')}>{t('doc.excerpt')}</button>
               </div>
-              {showExcerpt ? (
+              {view === 'excerpt' ? (
                 <div className="excerpt-scroll">
                   <div className="excerpt">
                     {current.before && <p className="excerpt-context">{tidy(current.before)}</p>}
@@ -546,7 +548,9 @@ export default function AskView({
               ) : (
                 <DocumentView
                   path={current.fullPath} file={current.file} pages={sourcePages(current)} passage={current.highlight}
-                  onExcerpt={() => setShowExcerpt(true)}
+                  asText={view === 'text' && hasTextView(current.file)}
+                  onExcerpt={() => setView('excerpt')}
+                  onText={hasTextView(current.file) ? () => setView('text') : undefined}
                 />
               )}
             </>
@@ -703,6 +707,8 @@ function writeNum(key: string, value: number) {
 }
 
 // Per-viewer UI preferences; storage may be unavailable, so never rely on it.
+type PanelView = 'document' | 'text' | 'excerpt'
+
 function readPref(key: string, fallback: boolean): boolean {
   try {
     const v = localStorage.getItem(`personalrag.${key}`)
