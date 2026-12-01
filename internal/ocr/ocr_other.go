@@ -1,9 +1,11 @@
-//go:build !darwin || !cgo
+//go:build !(darwin && cgo) && !windows
 
 package ocr
 
+import "context"
+
 func available() bool { return false }
 
-func pageCount(string) (int, error) { return 0, ErrUnavailable }
+func status() string { return "not available on this system" }
 
-func recognizePage(string, int) ([]Line, error) { return nil, ErrUnavailable }
+func recognize(context.Context, string) ([][]Line, error) { return nil, ErrUnavailable }

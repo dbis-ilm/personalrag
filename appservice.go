@@ -1589,7 +1589,7 @@ func (s *AppService) Diagnostics() string {
 	}
 	cancel()
 	line("Ollama: %s, %s", cfg.OllamaHost, ollama)
-	line("Text recognition (OCR): %v", ocr.Available())
+	line("Text recognition (OCR): %v (%s)", ocr.Available(), ocr.Status())
 	line("Status: ready=%v, setup done=%v", st.Ready, st.SetupDone)
 	if st.Error != "" {
 		line("Error: %s", st.Error)

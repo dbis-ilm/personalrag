@@ -48,7 +48,7 @@ What would make the app useful day to day, in order of benefit.
 - [ ] OCR: keep line breaks in lists; a scanned participant list comes out as one paragraph and names run together.
 - [ ] askyourdocs: page-level column detection (gutters over many lines, XY-cut) for two-column articles whose lines sit on different baselines; equal-length lists side by side are taken for a table today.
 - [ ] Search with other words: the model names synonyms for the keyword search (first page of "Firmenwagen" 4 of 9 offers right before, 8 of 9 now, see [docs/benchmarking.md](docs/benchmarking.md)). Open: a sentence like "Wer bekommt ein Auto von der Firma?" stays at 2 of 8 (the model names only general words), a long question gets noise words, and the vector search is weak for single words against long passages; a model that rates the first 20 hits instead of 8 could help.
-- [ ] OCR on Windows (Windows.Media.Ocr); Linux later.
+- [ ] **OCR on Windows: try it.** `internal/ocr/winocr.ps1` (Windows.Data.Pdf and Windows.Media.Ocr through Windows PowerShell 5.1, one process per document) is written and its parsing is tested, but it has never run on Windows. To do on a German Windows: run `go test ./internal/ocr -run TestPDF -v`, the demo scan `protokoll-47.pdf` and the case `protokolle-teilnahme`; check the diagnostics line "Text recognition (OCR)"; try a machine with only English installed and one with restricted PowerShell. Then: the English Windows case, Linux (Tesseract?), and the question whether the app should offer to install the language pack.
 
 ## Releases
 
