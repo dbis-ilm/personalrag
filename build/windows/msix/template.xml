@@ -17,7 +17,7 @@
         PackageDisplayName="PersonalRAG"
         PublisherName="CN=PersonalRAG"
         PublisherDisplayName="PersonalRAG"
-        Version="0.1.0.0"
+        Version="0.2.0.0"
         PackageDescription="Lokale Dokumentensuche mit belegten Antworten">
         <Capabilities>
             <Capability Name="runFullTrust" />
