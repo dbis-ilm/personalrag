@@ -2,7 +2,7 @@
 
 Assessment of what it takes to read scanned PDFs on Windows, as of 2026-11-29.
 
-**Status 2026-12-01:** the PowerShell variant is written (`internal/ocr/winocr.ps1`, `winocr.go`, `ocr_windows.go`); steps 2 and 3 of the plan are done, the rest needs a Windows machine. It has never run on Windows. Differences from the plan: the shared loop moved into the platform files (`recognize` returns all pages of a document); the script writes its JSON to a file, not to stdout, so the console encoding does not matter; `Available()` runs the script once with `-Probe` and is false when PowerShell or the recognition language is missing, `ocr.Status()` says why and appears in the diagnostics.
+**Status 2026-12-01:** the PowerShell variant is written (`internal/ocr/winocr.ps1`, `winocr.go`, `ocr_windows.go`); steps 2 and 3 of the plan are done, the rest needs a Windows machine. It runs on the GitHub Windows runner (`windows-latest`): `TestPDF` reads the demo scan and finds the German terms there. Not yet tried on a desktop with a German display language, with only English installed or with restricted PowerShell. Differences from the plan: the shared loop moved into the platform files (`recognize` returns all pages of a document); the script writes its JSON to a file, not to stdout, so the console encoding does not matter; `Available()` runs the script once with `-Probe` and is false when PowerShell or the recognition language is missing, `ocr.Status()` says why and appears in the diagnostics.
 
 ## Where we are
 
