@@ -19,7 +19,7 @@ export function kindOf(file: string): Kind {
   if (ext === 'docx') return 'docx'
   // PowerPoint, Excel and OpenDocument: the backend sends an HTML view built
   // from the same text it indexes (slides, sheets as tables, the document).
-  if (ext === 'pptx' || ext === 'xlsx' || ext === 'odt') return 'office'
+  if (ext === 'pptx' || ext === 'xlsx' || ext === 'xlsm' || ext === 'ods' || ext === 'odt') return 'office'
   if (ext === 'md' || ext === 'markdown') return 'markdown'
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return 'html'
   return 'text'

@@ -29,7 +29,8 @@ var formats = map[string]string{
 	".pdf": "PDF", ".docx": "Word",
 	".md": "Markdown", ".markdown": "Markdown", ".txt": "Text",
 	".html": "HTML", ".htm": "HTML",
-	".pptx": "PowerPoint", ".xlsx": "Excel", ".odt": "OpenDocument",
+	".pptx": "PowerPoint", ".odt": "OpenDocument",
+	".xlsx": "Excel", ".xlsm": "Excel", ".ods": "OpenDocument Spreadsheet",
 }
 
 // Supported reports whether path has an extension we can extract.
@@ -118,6 +119,12 @@ func Extract(ctx context.Context, path string) (paras []askyourdocs.Paragraph, o
 			return nil, false, ErrNeedsOCR // nothing legible on the pages either
 		}
 		return paras, true, nil
+	case ".xlsx", ".xlsm", ".ods":
+		wb, err := readSpreadsheet(path)
+		if err != nil {
+			return nil, false, err
+		}
+		return wb.Paragraphs(), false, nil
 	case ".html", ".htm":
 		f, err := os.Open(path)
 		if err != nil {
@@ -132,7 +139,7 @@ func Extract(ctx context.Context, path string) (paras []askyourdocs.Paragraph, o
 	case ".txt":
 		paras, err := extractTextFile(path, false)
 		return paras, false, err
-	case ".pptx", ".xlsx", ".odt":
+	case ".pptx", ".odt":
 		paras, err := extractOffice(path)
 		return paras, false, err
 	}

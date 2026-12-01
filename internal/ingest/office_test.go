@@ -163,45 +163,6 @@ func TestPPTX(t *testing.T) {
 	}
 }
 
-func TestXLSX(t *testing.T) {
-	ns := `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
-	p := writeZip(t, "book.xlsx", map[string]string{
-		"xl/workbook.xml": `<workbook ` + ns + `><sheets><sheet name="People" sheetId="1" r:id="rId1"/><sheet name="Secret" sheetId="2" state="hidden" r:id="rId2"/></sheets></workbook>`,
-		"xl/_rels/workbook.xml.rels": `<Relationships ` + nsR + `>
-			<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-			<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet2.xml"/>
-			<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>
-			<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-		</Relationships>`,
-		"xl/sharedStrings.xml": `<sst ` + ns + `><si><t>Name</t></si><si><r><t>Bo</t></r><r><t>rn</t></r><rPh><t>ボーン</t></rPh></si><si><t>Weight</t></si><si><t>Tom &amp; Jerry</t></si></sst>`,
-		"xl/styles.xml":        `<styleSheet ` + ns + `><numFmts><numFmt numFmtId="164" formatCode="0.00 &quot;kg&quot;"/><numFmt numFmtId="165" formatCode="[$-407]dd/mm/yyyy"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>`,
-		"xl/worksheets/sheet1.xml": `<worksheet ` + ns + `><sheetData>
-			<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>
-			<row r="2"><c r="A2" t="inlineStr"><is><t>Ada</t></is></c><c r="B2" s="1"><v>45000</v></c><c r="C2" s="2"><v>0.30000000000000004</v></c></row>
-			<row r="3"><c r="A3" s="0"/></row>
-			<row r="5"><c r="A5" t="s"><v>3</v></c><c r="D5" s="3"><v>45000.5</v></c><c r="E5" t="b"><v>1</v></c><c r="F5"><f>SUM(A1)</f><v>7</v></c></row>
-		</sheetData></worksheet>`,
-		"xl/worksheets/sheet2.xml": `<worksheet ` + ns + `><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>hidden</t></is></c></row></sheetData></worksheet>`,
-	})
-	paras, html := extractBoth(t, p)
-	want := []string{"People", "Name · Born · Weight", "Ada · 2023-03-15 · 0.3", "Tom & Jerry · 2023-03-15 12:00 · TRUE · 7"}
-	if got := texts(paras); strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Fatalf("paragraphs:\n got %q\nwant %q", got, want)
-	}
-	if !paras[0].Heading || paras[2].Breadcrumb != "People" {
-		t.Fatalf("sheet heading: %+v", paras)
-	}
-	for _, s := range []string{`<h1>People</h1>`, `<tr data-row="5"><td>Tom &amp; Jerry</td><td></td><td></td><td>2023-03-15 12:00</td>`} {
-		if !strings.Contains(html, s) {
-			t.Errorf("html lacks %s:\n%s", s, html)
-		}
-	}
-	if strings.Contains(html, "hidden") || strings.Contains(html, "data-row=\"3\"") {
-		t.Fatalf("hidden sheet or empty row shown:\n%s", html)
-	}
-	checkViewHoldsParagraphs(t, paras, html)
-}
-
 func TestODT(t *testing.T) {
 	ns := `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"`
 	p := writeZip(t, "brief.odt", map[string]string{
@@ -257,13 +218,3 @@ func TestOfficeBroken(t *testing.T) {
 	}
 }
 
-func TestIsDateFormat(t *testing.T) {
-	for code, want := range map[string]bool{
-		"dd/mm/yyyy": true, "[$-407]d. mmmm yyyy": true, "h:mm": true, `0.00 "days"`: false,
-		"#,##0": false, "[Red]0.0": false, `0\d`: false, "General": false,
-	} {
-		if got := isDateFormat(code); got != want {
-			t.Errorf("isDateFormat(%q) = %v, want %v", code, got, want)
-		}
-	}
-}

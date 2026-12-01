@@ -7,16 +7,14 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"math"
 	"path"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/dbis-ilm/askyourdocs"
 )
 
-// Office formats (PowerPoint, Excel, OpenDocument text) are read here, not
+// Office formats (PowerPoint, OpenDocument text) are read here, not
 // in askyourdocs. One pass over a file yields both the paragraphs to index
 // and an HTML view of the document for the source panel. Both come from the
 // same text, so the panel can always find a cited passage in the view.
@@ -24,7 +22,6 @@ import (
 // Limits against oversized or hostile archives.
 const (
 	maxXMLBytes   = 64 << 20 // one XML part, uncompressed
-	maxSheetRows  = 20000    // rows read per sheet
 	maxSheetCols  = 200      // columns read per row
 	maxCellRepeat = 50       // OpenDocument repeated cells/rows that hold text
 )
@@ -32,7 +29,7 @@ const (
 // isOffice reports whether ext is read by this file.
 func isOffice(ext string) bool {
 	switch ext {
-	case ".pptx", ".xlsx", ".odt":
+	case ".pptx", ".odt":
 		return true
 	}
 	return false
@@ -40,11 +37,21 @@ func isOffice(ext string) bool {
 
 // RendersHTML reports whether RenderHTML can show path. Other formats are
 // rendered by the frontend from the file itself.
-func RendersHTML(path string) bool { return isOffice(strings.ToLower(pathExt(path))) }
+func RendersHTML(path string) bool {
+	ext := strings.ToLower(pathExt(path))
+	return isOffice(ext) || isSpreadsheet(ext)
+}
 
 // RenderHTML returns the HTML view of an office document. All document text
 // is escaped; the markup uses only a few fixed classes.
 func RenderHTML(path string) (string, error) {
+	if ext := strings.ToLower(pathExt(path)); isSpreadsheet(ext) {
+		wb, err := readSpreadsheet(path)
+		if err != nil {
+			return "", err
+		}
+		return renderSheets(wb), nil
+	}
 	b, err := readOffice(path)
 	if err != nil {
 		return "", err
@@ -76,8 +83,6 @@ func readOffice(path string) (*builder, error) {
 		err = readODT(pkg, b)
 	case ".pptx":
 		err = readPPTX(pkg, b)
-	case ".xlsx":
-		err = readXLSX(pkg, b)
 	default:
 		err = fmt.Errorf("unsupported format: %s", pathExt(path))
 	}
@@ -736,326 +741,4 @@ func pptxTable(d *xml.Decoder) ([][]string, error) {
 		}
 	}
 	return rows, nil
-}
-
-// ---------- Excel (.xlsx) ----------
-
-func readXLSX(p *pkg, b *builder) error {
-	const workbook = "xl/workbook.xml"
-	var wb struct {
-		Pr struct {
-			Date1904 string `xml:"date1904,attr"`
-		} `xml:"workbookPr"`
-		Sheets []struct {
-			Name  string `xml:"name,attr"`
-			State string `xml:"state,attr"`
-			RID   string `xml:"http://schemas.openxmlformats.org/officeDocument/2006/relationships id,attr"`
-		} `xml:"sheets>sheet"`
-	}
-	if err := p.decode(workbook, &wb); err != nil {
-		return err
-	}
-	rels, err := p.rels(workbook)
-	if err != nil {
-		return err
-	}
-	shared, styles := []string{}, &xlsxStyles{}
-	for _, r := range rels {
-		switch {
-		case strings.HasSuffix(r.typ, "/sharedStrings"):
-			if shared, err = xlsxShared(p, r.target); err != nil {
-				return err
-			}
-		case strings.HasSuffix(r.typ, "/styles"):
-			if styles, err = xlsxReadStyles(p, r.target); err != nil {
-				return err
-			}
-		}
-	}
-	date1904 := wb.Pr.Date1904 == "1" || wb.Pr.Date1904 == "true"
-	for _, s := range wb.Sheets {
-		r, ok := rels[s.RID]
-		if !ok || s.State == "hidden" || s.State == "veryHidden" {
-			continue
-		}
-		rows, nums, more, err := xlsxSheet(p, r.target, shared, styles, date1904)
-		if err != nil {
-			return fmt.Errorf("sheet %q: %w", s.Name, err)
-		}
-		b.crumbs = nil
-		b.raw(`<section class="sheet">`)
-		b.heading(1, s.Name)
-		b.table(rows, nums)
-		if more {
-			b.raw(fmt.Sprintf(`<p class="doc-more">… %d+</p>`, maxSheetRows))
-		}
-		b.raw("</section>")
-	}
-	return nil
-}
-
-func xlsxShared(p *pkg, part string) ([]string, error) {
-	rc, err := p.open(part)
-	if err != nil {
-		return nil, err
-	}
-	defer rc.Close()
-	d := xml.NewDecoder(rc)
-	var out []string
-	var sb strings.Builder
-	inSI, inT, skip := false, false, 0
-	for {
-		tok, err := d.Token()
-		if err == io.EOF {
-			return out, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			switch t.Name.Local {
-			case "si":
-				inSI = true
-				sb.Reset()
-			case "t":
-				inT = true
-			case "rPh", "phoneticPr": // phonetic guides repeat the text
-				skip++
-			}
-		case xml.CharData:
-			if inSI && inT && skip == 0 {
-				sb.Write(t)
-			}
-		case xml.EndElement:
-			switch t.Name.Local {
-			case "si":
-				out = append(out, sb.String())
-				inSI = false
-			case "t":
-				inT = false
-			case "rPh", "phoneticPr":
-				skip--
-			}
-		}
-	}
-}
-
-// xlsxStyles knows which cell styles format numbers as dates or times.
-type xlsxStyles struct{ dateStyle []bool }
-
-func xlsxReadStyles(p *pkg, part string) (*xlsxStyles, error) {
-	var doc struct {
-		NumFmts []struct {
-			ID   int    `xml:"numFmtId,attr"`
-			Code string `xml:"formatCode,attr"`
-		} `xml:"numFmts>numFmt"`
-		Xfs []struct {
-			NumFmtID int `xml:"numFmtId,attr"`
-		} `xml:"cellXfs>xf"`
-	}
-	if err := p.decode(part, &doc); err != nil {
-		return nil, err
-	}
-	custom := map[int]bool{}
-	for _, f := range doc.NumFmts {
-		custom[f.ID] = isDateFormat(f.Code)
-	}
-	st := &xlsxStyles{dateStyle: make([]bool, len(doc.Xfs))}
-	for i, xf := range doc.Xfs {
-		id := xf.NumFmtID
-		if v, ok := custom[id]; ok {
-			st.dateStyle[i] = v
-		} else {
-			st.dateStyle[i] = (id >= 14 && id <= 22) || (id >= 45 && id <= 47)
-		}
-	}
-	return st, nil
-}
-
-// isDateFormat tells date/time format codes from number formats: outside
-// quoted text, escapes and [..] sections, a date or time code has y, m, d,
-// h or s.
-func isDateFormat(code string) bool {
-	var sb strings.Builder
-	quoted, bracket := false, false
-	for i := 0; i < len(code); i++ {
-		c := code[i]
-		switch {
-		case quoted:
-			quoted = c != '"'
-		case bracket:
-			bracket = c != ']'
-		case c == '"':
-			quoted = true
-		case c == '[':
-			bracket = true
-		case c == '\\' || c == '_' || c == '*':
-			i++
-		default:
-			sb.WriteByte(c)
-		}
-	}
-	return strings.ContainsAny(strings.ToLower(sb.String()), "ymdhs")
-}
-
-func (s *xlsxStyles) isDate(style string) bool {
-	i, err := strconv.Atoi(style)
-	return err == nil && i >= 0 && i < len(s.dateStyle) && s.dateStyle[i]
-}
-
-// xlsxSheet reads a worksheet's cells as rows of display text, with the
-// sheet's row numbers. more is true when rows were cut at maxSheetRows.
-func xlsxSheet(p *pkg, part string, shared []string, styles *xlsxStyles, date1904 bool) (rows [][]string, nums []int, more bool, err error) {
-	rc, err := p.open(part)
-	if err != nil {
-		return nil, nil, false, err
-	}
-	defer rc.Close()
-	d := xml.NewDecoder(rc)
-	var row []string
-	rowNum := 0
-	var cell struct {
-		ref, typ, style string
-		val, inline     strings.Builder
-		inV, inT        bool
-	}
-	for {
-		tok, err := d.Token()
-		if err == io.EOF {
-			return rows, nums, more, nil
-		}
-		if err != nil {
-			return nil, nil, false, err
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			switch t.Name.Local {
-			case "row":
-				if len(rows) >= maxSheetRows {
-					return rows, nums, true, nil
-				}
-				row = nil
-				if n, err := strconv.Atoi(attr(t, "r")); err == nil {
-					rowNum = n
-				} else {
-					rowNum++
-				}
-			case "c":
-				cell.ref, cell.typ, cell.style = attr(t, "r"), attr(t, "t"), attr(t, "s")
-				cell.val.Reset()
-				cell.inline.Reset()
-			case "v":
-				cell.inV = true
-			case "t":
-				cell.inT = true
-			}
-		case xml.CharData:
-			if cell.inV {
-				cell.val.Write(t)
-			} else if cell.inT {
-				cell.inline.Write(t)
-			}
-		case xml.EndElement:
-			switch t.Name.Local {
-			case "v":
-				cell.inV = false
-			case "t":
-				cell.inT = false
-			case "c":
-				col := colIndex(cell.ref, len(row))
-				if col >= maxSheetCols {
-					continue
-				}
-				for len(row) <= col {
-					row = append(row, "")
-				}
-				row[col] = cellText(cell.typ, cell.val.String(), cell.inline.String(), styles.isDate(cell.style), shared, date1904)
-			case "row":
-				rows = append(rows, row)
-				nums = append(nums, rowNum)
-			}
-		}
-	}
-}
-
-// colIndex turns a cell reference like "AB12" into a 0-based column; without
-// one, the cell follows the previous.
-func colIndex(ref string, next int) int {
-	col := 0
-	n := 0
-	for _, r := range ref {
-		if r < 'A' || r > 'Z' {
-			break
-		}
-		col = col*26 + int(r-'A'+1)
-		n++
-	}
-	if n == 0 || n > 3 {
-		return next
-	}
-	return col - 1
-}
-
-func cellText(typ, v, inline string, date bool, shared []string, date1904 bool) string {
-	switch typ {
-	case "s":
-		i, err := strconv.Atoi(strings.TrimSpace(v))
-		if err != nil || i < 0 || i >= len(shared) {
-			return ""
-		}
-		return shared[i]
-	case "inlineStr":
-		return inline
-	case "b":
-		if strings.TrimSpace(v) == "1" {
-			return "TRUE"
-		}
-		return "FALSE"
-	case "str", "e":
-		return v
-	}
-	f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-	if err != nil {
-		return v
-	}
-	if date {
-		if s, ok := excelDate(f, date1904); ok {
-			return s
-		}
-	}
-	return formatNumber(f)
-}
-
-// formatNumber prints a number without binary noise (0.1+0.2 → 0.3).
-func formatNumber(f float64) string {
-	if r, err := strconv.ParseFloat(strconv.FormatFloat(f, 'g', 15, 64), 64); err == nil {
-		f = r
-	}
-	if f != 0 && (math.Abs(f) >= 1e15 || math.Abs(f) < 1e-6) {
-		return strconv.FormatFloat(f, 'g', -1, 64)
-	}
-	return strconv.FormatFloat(f, 'f', -1, 64)
-}
-
-// excelDate converts a serial date (days since 1899-12-30, or 1904-01-01).
-func excelDate(serial float64, date1904 bool) (string, bool) {
-	if serial < 0 || serial > 2958465 { // year 9999
-		return "", false
-	}
-	base := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
-	if date1904 {
-		base = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
-	}
-	days := math.Floor(serial)
-	secs := math.Round((serial - days) * 86400)
-	t := base.AddDate(0, 0, int(days)).Add(time.Duration(secs) * time.Second)
-	switch {
-	case days == 0 && !date1904:
-		return t.Format("15:04:05"), true
-	case secs == 0:
-		return t.Format("2006-01-02"), true
-	default:
-		return t.Format("2006-01-02 15:04"), true
-	}
 }
