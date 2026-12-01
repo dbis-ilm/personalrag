@@ -1,6 +1,7 @@
 # PersonalRAG
 
 [![CI](https://github.com/dbis-ilm/personalrag/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dbis-ilm/personalrag/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdbis-ilm%2Fpersonalrag%2Fbadges%2Fcoverage.json)](https://github.com/dbis-ilm/personalrag/actions/workflows/ci.yml)
 
 PersonalRAG is a desktop app for macOS and Windows that answers questions about your own documents and shows where each answer comes from. It indexes local folders, keeps the index up to date, and answers with citations that open the exact passage. You can use it in three ways: **search** the documents, get a cited **answer**, or hand a bigger task to an **agent** (see [Three ways to ask](#three-ways-to-ask)). By default everything runs on your machine with [Ollama](https://ollama.com); your documents only leave it if you explicitly choose a model on another server.
 
