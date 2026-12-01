@@ -222,7 +222,7 @@ func odsCell(dec *xml.Decoder, se xml.StartElement) (Cell, error) {
 	case "percentage":
 		if v := attr(se, "value"); v != "" {
 			if f, err := strconv.ParseFloat(v, 64); err == nil {
-				return Cell{Number, numberText(strconv.FormatFloat(f*100, 'f', -1, 64)) + "%"}, nil
+				return Cell{Number, percentText(f)}, nil
 			}
 		}
 	case "date":

@@ -485,7 +485,7 @@ func (s *xlsxSheet) value(typ string, style int, v, inline string) Cell {
 	case flag(s.dateXF):
 		return Cell{Date, excelDate(f, s.date1904)}
 	case flag(s.percent):
-		return Cell{Number, numberText(strconv.FormatFloat(f*100, 'f', -1, 64)) + "%"}
+		return Cell{Number, percentText(f)}
 	}
 	return Cell{Number, numberText(v)}
 }

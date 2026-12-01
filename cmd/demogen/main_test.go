@@ -269,3 +269,44 @@ func TestPersonName(t *testing.T) {
 		}
 	}
 }
+
+// The tables extract as the expectations assume: the member rows and the fee
+// rates are in the index, the hidden draft is not, the budget has its quarter
+// sums and a title row written once.
+func TestTablesExtract(t *testing.T) {
+	ms := buildTableMembers()
+	text := strings.Join(extract(t, filepath.Join(committed, "tabellen", membersFile)), "\n")
+	for _, m := range ms {
+		if !strings.Contains(text, fmt.Sprintf("%d | %s | %s", m.nr, m.name, m.dept)) {
+			t.Errorf("member %d %s not in the text", m.nr, m.name)
+		}
+	}
+	if strings.Contains(text, "Entwurf") || strings.Contains(text, "156") {
+		t.Error("the hidden sheet leaked into the index")
+	}
+	if n := strings.Count(text, "Mitgliederliste, Stand"); n != 1 {
+		t.Errorf("title row %d times, want once", n)
+	}
+	if n := activeIn(ms, "Schwimmen"); n < 3 || n == 7 {
+		t.Errorf("the swimming count %d does not separate active from all members", n)
+	}
+	if got := euros(feeIncome(ms)); strings.Contains(text, got) {
+		t.Errorf("fee income %s must not be in the text (the agent has to add it up)", got)
+	}
+
+	budget := strings.Join(extract(t, filepath.Join(committed, "tabellen", budgetFile)), "\n")
+	for _, want := range []string{"Summe | 15630 | 15485 | 17153.5 | 14250 | 62518.5 | 100%", "Tischtennis | 1180 | 965 | 1240 | 870 | 4255 | 6.81%"} {
+		if !strings.Contains(budget, want) {
+			t.Errorf("budget lacks %q", want)
+		}
+	}
+	if n := strings.Count(budget, "Haushaltsplan 2026"); n != 1 {
+		t.Errorf("budget title %d times, want once", n)
+	}
+	if budgetQuarter(1) != 1548500 {
+		t.Errorf("quarter 2 total %d", budgetQuarter(1))
+	}
+	if biggestCostCentre() != "Fußball" {
+		t.Errorf("biggest cost centre %s", biggestCostCentre())
+	}
+}

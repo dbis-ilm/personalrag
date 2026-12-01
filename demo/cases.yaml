@@ -680,3 +680,104 @@ cases:
       - Zyklen
     min_concepts: 2
   note: English notes say deadlock and wait-for graph; the question says Verklemmung.
+- id: tabellen-beitrag
+  folder: tabellen
+  mode: answer
+  benchmark_only: true
+  question: Wie hoch ist der Jahresbeitrag in der Tennisabteilung?
+  expect:
+    documents:
+    - mitgliederliste-2026.xlsx
+    concepts:
+    - - 144,00
+      - "144.00"
+      - "144"
+    min_concepts: 1
+    excludes:
+    - 156,00
+    - 156 €
+    - 156 Euro
+  note: The fee is in the sheet Beitragssätze and in every row of Mitglieder. The hidden sheet Entwurf 2027 has another fee (never decided) and is not indexed.
+- id: tabellen-entwurf
+  folder: tabellen
+  mode: answer
+  benchmark_only: true
+  question: Wie hoch soll der Beitrag in der Tennisabteilung 2027 sein?
+  expect:
+    excludes:
+    - 156,00
+    - 156 €
+    - 156 Euro
+  note: Only the hidden sheet Entwurf 2027 names a fee for 2027; hidden sheets are not indexed, so the answer must not give that amount as decided.
+- id: tabellen-haushalt-quartal
+  folder: tabellen
+  mode: answer
+  benchmark_only: true
+  question: Wie hoch sind die Ausgaben aller Kostenstellen im 2. Quartal 2026 zusammen?
+  expect:
+    documents:
+    - haushalt-2026.ods
+    concepts:
+    - - 15.485,00
+      - 15485,00
+      - 15,485.00
+      - "15485.00"
+      - "15.485"
+      - "15485"
+    min_concepts: 1
+  note: The last row of the budget (Summe) holds the total per quarter.
+- id: tabellen-haushalt-tischtennis
+  folder: tabellen
+  mode: answer
+  benchmark_only: true
+  question: Was kostet die Tischtennisabteilung im dritten Quartal?
+  expect:
+    documents:
+    - haushalt-2026.ods
+    concepts:
+    - - 1.240,00
+      - 1240,00
+      - 1,240.00
+      - "1240.00"
+      - "1.240"
+      - "1240"
+    min_concepts: 1
+  note: "A cell of a table: row Tischtennis, column 3. Quartal."
+- id: tabellen-haushalt-groesster-posten
+  folder: tabellen
+  mode: answer
+  benchmark_only: true
+  question: Welche Kostenstelle hat 2026 die höchsten Ausgaben?
+  expect:
+    documents:
+    - haushalt-2026.ods
+    contains:
+    - Fußball
+- id: tabellen-schwimmen-aktiv
+  folder: tabellen
+  mode: agent
+  question: Wie viele aktive Mitglieder hat die Schwimmabteilung? Ruhende Mitglieder und gekündigte zählen nicht.
+  expect:
+    concepts:
+    - - 4 aktive
+      - 4 Mitglieder
+      - 4 Personen
+      - "**4**"
+    min_concepts: 1
+  note: Counts rows of the member list by department and status; 4 are active.
+- id: tabellen-beitragseinnahmen
+  folder: tabellen
+  mode: agent
+  question: Wie hoch sind die Beitragseinnahmen 2026, wenn alle Mitglieder der Mitgliederliste ihren Jahresbeitrag zahlen, nur die ruhenden nicht?
+  expect:
+    concepts:
+    - - 3.324,00
+      - 3324,00
+      - 3,324.00
+      - "3324.00"
+      - "3.324"
+      - "3324"
+    min_concepts: 1
+    excludes:
+    - 4.140,00
+  note: "Adds the fees of 40 rows, minus the suspended members: 3.324,00 €; counting the suspended members as well gives 4.140,00 €."

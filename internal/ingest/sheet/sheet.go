@@ -6,6 +6,7 @@ package sheet
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -175,4 +176,11 @@ func numberText(s string) string {
 	}
 	f, _ = strconv.ParseFloat(strconv.FormatFloat(f, 'g', 15, 64), 64)
 	return strconv.FormatFloat(f, 'f', -1, 64)
+}
+
+// percentText formats a stored fraction as a percentage with at most two
+// decimals: a share such as 0.294712765021554 shows as 29.47%.
+func percentText(f float64) string {
+	f = math.Round(f*10000) / 100
+	return strconv.FormatFloat(f, 'f', -1, 64) + "%"
 }

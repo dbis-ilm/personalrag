@@ -24,6 +24,7 @@ Do not edit `demo/` by hand; change the generator and run it again. The output i
 | `skript/` | `script.go` | English lecture notes, six chapters; questions are asked in German. Case: exam questions on one chapter, a page question, two-phase locking vs. two-phase commit. |
 | `pruefung/` | `rules.go` | Examination regulations and a writing guide (PDF) and a bachelor's thesis (Word, written as a raw `.docx` zip). Three rules are broken, the others are met. Case: check the thesis against the rules. |
 | `unterlagen/` | `unterlagen.go` | Personal documents (PDF): rental contract, mobile phone contract, two insurance policies, gym membership, electricity contract, two invoices. Each contract has its own notice period; the fixed yearly costs add up to 13.831,98 €. Cases: look up a deadline or an amount, list the notice periods, add up the costs, write a letter of termination (generate). |
+| `tabellen/` | `tables.go` | The treasurer's spreadsheets: a member list (`.xlsx`, written as a raw zip: merged title row, dates, a sheet of fee rates, a hidden sheet with an undecided draft) and a budget (`.ods`: quarters, sum row, shares as percent). Cases: a cell, a total row, counting by department and status, adding a column, a fee that only the hidden sheet names. |
 
 `layout.go` is shared: it lays a document out once as positioned text runs and renders it either as a PDF with a text layer or as a scan (one image per page, no text layer, for the OCR case). Each run is its own text object, so columns side by side are separate objects as in real office PDFs.
 
