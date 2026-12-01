@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Events } from '@wailsio/runtime'
 import { AppService, Collection, Document, Folder } from '../../bindings/github.com/dbis-ilm/personalrag'
 import Icon from '../components/Icon'
@@ -6,6 +6,8 @@ import { toast } from '../components/Toasts'
 import { errorText } from '../App'
 import { Key, fmtDate, note, t } from '../i18n'
 import { isMac } from '../platform'
+import { documentURL } from '../doc/DocumentView'
+import { hasTextView } from '../sourceLocation'
 
 const STATUS: Record<string, { label: Key; action?: Key }> = {
   ok: { label: 'status.ok', action: 'action.ok' },
@@ -25,6 +27,33 @@ function folderState(f: Folder): string {
   }
 }
 const FILTERS = ['', 'ok', 'pending', 'running', 'error', 'ocr']
+
+// Most of a long text is never read here; the full text is in the source panel.
+const MAX_TEXT = 200_000
+
+// ExtractedText shows what the index holds of one document: the text of the
+// file, for a scan the result of the text recognition.
+function ExtractedText({ path }: { path: string }) {
+  const [text, setText] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let off = false
+    fetch(documentURL(path, 'text'), { cache: 'no-store' })
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text() })
+      .then((v) => !off && setText(v))
+      .catch(() => !off && setFailed(true))
+    return () => { off = true }
+  }, [path])
+  if (failed) return <span className="muted">{t('src.textFailed')}</span>
+  if (text === null) return <span className="muted">{t('src.textLoading')}</span>
+  if (text.trim() === '') return <span className="muted">{t('src.textEmpty')}</span>
+  return (
+    <>
+      <pre className="doc-text extracted-text" tabIndex={0}>{text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) : text}</pre>
+      {text.length > MAX_TEXT && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{t('src.textTruncated', { shown: MAX_TEXT, total: text.length })}</div>}
+    </>
+  )
+}
 
 // MAX_NOTES matches rag.MaxInstructions; the backend caps longer text.
 const MAX_NOTES = 2000
@@ -64,6 +93,7 @@ export default function SourcesView({ onAddFolder }: { onAddFolder: () => void }
   const [query, setQuery] = useState('')
   const [confirm, setConfirm] = useState('')
   const [notesFor, setNotesFor] = useState('') // folder path whose notes editor is open
+  const [textFor, setTextFor] = useState('') // document whose extracted text is open
 
   const reload = useCallback(() => {
     AppService.Folders().then((v) => setFolders(v ?? [])).catch(console.error)
@@ -167,7 +197,8 @@ export default function SourcesView({ onAddFolder }: { onAddFolder: () => void }
               </thead>
               <tbody>
                 {shown.map((d) => (
-                  <tr key={d.fullPath}>
+                  <Fragment key={d.fullPath}>
+                  <tr>
                     <td>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <span style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{d.name}</span>
@@ -185,9 +216,18 @@ export default function SourcesView({ onAddFolder }: { onAddFolder: () => void }
                       {STATUS[d.status]?.action && (
                         <button type="button" className="btn btn-sm" onClick={() => act(AppService.Reindex(d.fullPath), t('src.reindexing', { name: d.name }))}>{t(STATUS[d.status].action!)}</button>
                       )}{' '}
+                      {d.status === 'ok' && hasTextView(d.name) && (
+                        <button type="button" className="btn btn-sm" aria-expanded={textFor === d.fullPath} onClick={() => setTextFor(textFor === d.fullPath ? '' : d.fullPath)}>
+                          {textFor === d.fullPath ? t('src.hideText') : t('src.showText')}
+                        </button>
+                      )}{' '}
                       <button type="button" className="btn btn-sm" onClick={() => act(AppService.RevealDocument(d.fullPath))}>{isMac ? t('src.inFinder') : t('src.inExplorer')}</button>
                     </td>
                   </tr>
+                  {textFor === d.fullPath && (
+                    <tr><td colSpan={6} className="extracted-cell"><ExtractedText path={d.fullPath} /></td></tr>
+                  )}
+                  </Fragment>
                 ))}
                 {docs.length === 0 && (
                   <tr><td colSpan={6} className="muted" style={{ textAlign: 'center', padding: 24 }}>

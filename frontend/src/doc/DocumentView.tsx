@@ -10,10 +10,14 @@ const DOCUMENT_URL = '/_personalrag/document?path='
 const MAX_BYTES = 150 << 20
 const ZOOMS = [1, 1.25, 1.5, 2, 3] // relative to the panel width
 
+export function documentURL(path: string, as: '' | 'html' | 'text'): string {
+  return DOCUMENT_URL + encodeURIComponent(path) + (as ? `&as=${as}` : '')
+}
+
 // A few recently shown files, so switching between sources is instant.
 const cache = new Map<string, Promise<ArrayBuffer>>()
 function load(path: string, as: '' | 'html' | 'text'): Promise<ArrayBuffer> {
-  const url = DOCUMENT_URL + encodeURIComponent(path) + (as ? `&as=${as}` : '')
+  const url = documentURL(path, as)
   let p = cache.get(url)
   if (!p) {
     p = fetch(url, { cache: 'no-store' }).then((r) => {
