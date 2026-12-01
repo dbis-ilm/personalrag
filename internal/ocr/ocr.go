@@ -1,6 +1,7 @@
 // Package ocr reads scanned PDFs with the operating system's text
-// recognition: Apple Vision on macOS. Other systems report ErrUnavailable
-// for now, and such documents stay marked "needs OCR".
+// recognition: Apple Vision on macOS, Windows.Media.Ocr through a PowerShell
+// script on Windows. Other systems report ErrUnavailable, and such documents
+// stay marked "needs OCR".
 //
 // Recognised text is cached per file content (SHA-256), so indexing, agents
 // reading the document and re-indexing after a model change pay for the
@@ -31,7 +32,7 @@ var ErrUnavailable = errors.New("text recognition is not available on this syste
 // to this page.
 const MaxPages = 500
 
-// Line is one recognised line on a page, in Vision's reading order. Y and H
+// Line is one recognised line on a page, in reading order. Y and H
 // are the top edge and height as fractions of the page height, from the top.
 type Line struct {
 	Text string  `json:"t"`
@@ -85,6 +86,10 @@ func PruneCache(maxAge time.Duration) (removed int) {
 // Available reports whether this system can recognise text.
 func Available() bool { return available() }
 
+// Status describes the text recognition of this system for the diagnostics:
+// what is used, or why it is not available.
+func Status() string { return status() }
+
 // PDF recognises the text of a scanned PDF and returns it as paragraphs
 // with page numbers, from the cache when the file is unchanged.
 func PDF(ctx context.Context, path string) ([]askyourdocs.Paragraph, error) {
@@ -98,21 +103,14 @@ func PDF(ctx context.Context, path string) ([]askyourdocs.Paragraph, error) {
 	if paras, ok := cached(key); ok {
 		return paras, nil
 	}
-	pages, err := pageCount(path)
+	pages, err := recognize(ctx, path)
 	if err != nil {
 		return nil, err
 	}
 	var paras []askyourdocs.Paragraph
-	for p := 1; p <= min(pages, MaxPages); p++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		lines, err := recognizePage(path, p)
-		if err != nil {
-			return nil, fmt.Errorf("page %d: %w", p, err)
-		}
+	for i, lines := range pages {
 		for _, text := range Group(lines) {
-			paras = append(paras, askyourdocs.Paragraph{Text: text, PageNum: p})
+			paras = append(paras, askyourdocs.Paragraph{Text: text, PageNum: i + 1})
 		}
 	}
 	store(key, paras)

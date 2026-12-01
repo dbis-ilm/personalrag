@@ -13,8 +13,10 @@ char *prag_ocr_page(const char *path, int page, char **err);
 import "C"
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"unsafe"
 )
 
@@ -48,4 +50,26 @@ func recognizePage(path string, page int) ([]Line, error) {
 		return nil, err
 	}
 	return lines, nil
+}
+
+func status() string { return "Apple Vision" }
+
+// recognize reads the pages one after the other.
+func recognize(ctx context.Context, path string) ([][]Line, error) {
+	pages, err := pageCount(path)
+	if err != nil {
+		return nil, err
+	}
+	var out [][]Line
+	for p := 1; p <= min(pages, MaxPages); p++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		lines, err := recognizePage(path, p)
+		if err != nil {
+			return nil, fmt.Errorf("page %d: %w", p, err)
+		}
+		out = append(out, lines)
+	}
+	return out, nil
 }
