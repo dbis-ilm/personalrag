@@ -25,7 +25,7 @@ prompt that forbids inventing anything. Rules without a number or a required ite
 
 What would make the app useful day to day, in order of benefit.
 
-- [ ] **More file formats.** Today: PDF, Word (`.docx`), Markdown, text, HTML. Missing above all: e-mail (`.eml`, `.msg`, mbox exports), Excel and CSV, PowerPoint, images (photos of receipts, screenshots) through the existing OCR, OpenDocument (`.odt`) and RTF. Without them, documents have to be converted first.
+- [ ] **More file formats.** Today: PDF, Word (`.docx`), Excel and OpenDocument spreadsheets (`.xlsx`, `.ods`), Markdown, text, HTML. Missing above all: e-mail (`.eml`, `.msg`, mbox exports), CSV, PowerPoint, images (photos of receipts, screenshots) through the existing OCR, OpenDocument (`.odt`) and RTF. Without them, documents have to be converted first.
 - [ ] Later: **quick question from anywhere.** A global shortcut opens a small question window (like Spotlight) with answer and sources; the app already runs in the tray.
 - [ ] **Ask one document.** "Ask about this document" in the sources view and the preview, limited to that document, with page references (the UI side of `query_document`).
 - [ ] **Reuse results.** Export agent tables (attendance counts, rule checks) as CSV or Excel; turn deadlines and dates found in contracts or minutes into a calendar file (`.ics`).

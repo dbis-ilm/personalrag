@@ -43,7 +43,7 @@ func TestSkip(t *testing.T) {
 			t.Errorf("SkipFile(%q) = %v", name, !want)
 		}
 	}
-	if !Supported("x/Y.PDF") || Supported("a.xlsx") {
+	if !Supported("x/Y.PDF") || Supported("a.xls") {
 		t.Error("Supported wrong")
 	}
 }

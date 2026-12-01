@@ -18,6 +18,7 @@ import (
 	"github.com/dbis-ilm/askyourdocs"
 
 	"github.com/dbis-ilm/personalrag/internal/i18n"
+	"github.com/dbis-ilm/personalrag/internal/ingest/sheet"
 	"github.com/dbis-ilm/personalrag/internal/ocr"
 	"github.com/dbis-ilm/personalrag/internal/store"
 )
@@ -29,6 +30,7 @@ var formats = map[string]string{
 	".pdf": "PDF", ".docx": "Word",
 	".md": "Markdown", ".markdown": "Markdown", ".txt": "Text",
 	".html": "HTML", ".htm": "HTML",
+	".xlsx": "Excel", ".xlsm": "Excel", ".ods": "OpenDocument Spreadsheet",
 }
 
 // Supported reports whether path has an extension we can extract.
@@ -117,6 +119,18 @@ func Extract(ctx context.Context, path string) (paras []askyourdocs.Paragraph, o
 			return nil, false, ErrNeedsOCR // nothing legible on the pages either
 		}
 		return paras, true, nil
+	case ".xlsx", ".xlsm":
+		wb, err := sheet.ReadXLSX(path)
+		if err != nil {
+			return nil, false, err
+		}
+		return wb.Paragraphs(), false, nil
+	case ".ods":
+		wb, err := sheet.ReadODS(path)
+		if err != nil {
+			return nil, false, err
+		}
+		return wb.Paragraphs(), false, nil
 	case ".html", ".htm":
 		f, err := os.Open(path)
 		if err != nil {
