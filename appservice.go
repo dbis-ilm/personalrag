@@ -948,7 +948,8 @@ const documentPath = "/_personalrag/document"
 // documentMiddleware serves the bytes of an indexed file to the source panel
 // (GET documentPath?path=...), which renders and highlights it. For office
 // formats the frontend cannot render (PowerPoint, Excel, OpenDocument),
-// &as=html returns the view ingest builds from the same text it indexes.
+// &as=html returns the view ingest builds from the same text it indexes, and
+// &as=text the extracted text of any format (also text recognised in scans).
 // Files outside the index are refused. Everything goes out as an opaque
 // download in a sandbox, so an indexed HTML file can never run in the app.
 func (s *AppService) documentMiddleware(next http.Handler) http.Handler {
@@ -983,6 +984,18 @@ func (s *AppService) documentMiddleware(next http.Handler) http.Handler {
 		h.Set("Content-Security-Policy", "sandbox")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")
+		if r.URL.Query().Get("as") == "text" {
+			// The text the index is made of; a scan comes from the text
+			// recognition cache, so this is what a citation was found in.
+			paras, _, err := ingest.Extract(r.Context(), path)
+			if err != nil {
+				slog.Warn("document text", "file", filepath.Base(path), "err", err)
+				http.Error(w, "unreadable", http.StatusUnprocessableEntity)
+				return
+			}
+			http.ServeContent(w, r, "", fi.ModTime(), strings.NewReader(askyourdocs.PlainText(paras)))
+			return
+		}
 		if r.URL.Query().Get("as") == "html" {
 			if !ingest.RendersHTML(path) {
 				http.NotFound(w, r)

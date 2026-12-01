@@ -4,15 +4,16 @@ import { t } from '../i18n'
 import type { Kind, Rendered } from './renderers'
 
 // The asset route served by AppService.documentMiddleware; &as=html asks for
-// the backend's view of an office document.
+// the backend's view of an office document and &as=text the extracted text
+// (what the index is made of; scans come from the text recognition).
 const DOCUMENT_URL = '/_personalrag/document?path='
 const MAX_BYTES = 150 << 20
 const ZOOMS = [1, 1.25, 1.5, 2, 3] // relative to the panel width
 
 // A few recently shown files, so switching between sources is instant.
 const cache = new Map<string, Promise<ArrayBuffer>>()
-function load(path: string, asHtml: boolean): Promise<ArrayBuffer> {
-  const url = DOCUMENT_URL + encodeURIComponent(path) + (asHtml ? '&as=html' : '')
+function load(path: string, as: '' | 'html' | 'text'): Promise<ArrayBuffer> {
+  const url = DOCUMENT_URL + encodeURIComponent(path) + (as ? `&as=${as}` : '')
   let p = cache.get(url)
   if (!p) {
     p = fetch(url, { cache: 'no-store' }).then((r) => {
@@ -38,13 +39,16 @@ function parsePages(s: string): number[] {
 type State = 'loading' | 'ready' | 'missing' | 'failed'
 
 // DocumentView shows the file itself, in its own form, with the passage
-// marked in place. onExcerpt switches the panel to the stored excerpt.
-export default function DocumentView({ path, file, pages, passage, onExcerpt }: {
+// marked in place, or with asText its extracted text. onExcerpt switches the
+// panel to the stored excerpt, onText (if the format has one) to the text.
+export default function DocumentView({ path, file, pages, passage, asText, onExcerpt, onText }: {
   path: string
   file: string
   pages: string
   passage: string
+  asText: boolean
   onExcerpt: () => void
+  onText?: () => void
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
@@ -81,8 +85,8 @@ export default function DocumentView({ path, file, pages, passage, onExcerpt }: 
     ;(async () => {
       try {
         const { render, kindOf } = await import('./renderers')
-        const k = kindOf(file)
-        const data = await load(path, k === 'office')
+        const k = asText ? 'text' : kindOf(file)
+        const data = await load(path, asText ? 'text' : k === 'office' ? 'html' : '')
         if (cancelled) return
         setKind(k)
         if (data.byteLength > MAX_BYTES) throw new Error('too large')
@@ -98,7 +102,7 @@ export default function DocumentView({ path, file, pages, passage, onExcerpt }: 
       }
     })()
     return () => { cancelled = true; rendered?.destroy(); host.replaceChildren() }
-  }, [path, file, width, zoom])
+  }, [path, file, asText, width, zoom])
 
   useEffect(() => {
     if (!doc) return
@@ -123,6 +127,7 @@ export default function DocumentView({ path, file, pages, passage, onExcerpt }: 
         <div className="inline-note doc-note">
           <Icon name="alert" size={13} strokeWidth={2.2} />
           <span style={{ flex: 1 }}>{notice}</span>
+          {onText && !asText && <button type="button" className="link-btn" onClick={onText}>{t('doc.showText')}</button>}
           <button type="button" className="link-btn" onClick={onExcerpt}>{t('doc.showExcerpt')}</button>
         </div>
       )}
