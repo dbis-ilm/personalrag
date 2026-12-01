@@ -66,8 +66,17 @@ jobs:
         run: go vet ./...
 
       # The race detector needs cgo: built in on macOS, installed above on Linux.
+      # Coverage comes from the Linux run (atomic mode, needed with -race).
+      - name: Go tests (race, coverage)
+        if: runner.os == 'Linux'
+        run: |
+          go test -race -covermode=atomic -coverprofile=coverage.out ./...
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {print $3}')
+          echo "$total" > coverage.txt
+          echo "Go test coverage: $total of statements" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Go tests (race)
-        if: runner.os != 'Windows'
+        if: runner.os == 'macOS'
         run: go test -race ./...
 
       - name: Go tests
@@ -83,3 +92,45 @@ jobs:
           path: bin/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Keep the coverage figure
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            coverage.txt
+            coverage.out
+          retention-days: 14
+
+  # The badge in the README reads coverage.json from the branch "badges".
+  # Only runs for pushes to main; the write permission is limited to this job.
+  badge:
+    name: coverage badge
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage
+
+      - name: Publish the badge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pct=$(tr -d '%\n' < coverage.txt)
+          color=$(awk -v p="$pct" 'BEGIN { if (p >= 85) print "brightgreen"; else if (p >= 75) print "green"; else if (p >= 65) print "yellowgreen"; else if (p >= 50) print "yellow"; else print "orange" }')
+          printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' "$pct" "$color" > coverage.json
+          cat coverage.json
+          git init -q badge
+          cd badge
+          cp ../coverage.json .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b badges
+          git add coverage.json
+          git commit -q -m "coverage ${pct}%"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" badges
