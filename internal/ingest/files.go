@@ -18,7 +18,6 @@ import (
 	"github.com/dbis-ilm/askyourdocs"
 
 	"github.com/dbis-ilm/personalrag/internal/i18n"
-	"github.com/dbis-ilm/personalrag/internal/ingest/sheet"
 	"github.com/dbis-ilm/personalrag/internal/ocr"
 	"github.com/dbis-ilm/personalrag/internal/store"
 )
@@ -30,6 +29,7 @@ var formats = map[string]string{
 	".pdf": "PDF", ".docx": "Word",
 	".md": "Markdown", ".markdown": "Markdown", ".txt": "Text",
 	".html": "HTML", ".htm": "HTML",
+	".pptx": "PowerPoint", ".odt": "OpenDocument",
 	".xlsx": "Excel", ".xlsm": "Excel", ".ods": "OpenDocument Spreadsheet",
 }
 
@@ -119,14 +119,8 @@ func Extract(ctx context.Context, path string) (paras []askyourdocs.Paragraph, o
 			return nil, false, ErrNeedsOCR // nothing legible on the pages either
 		}
 		return paras, true, nil
-	case ".xlsx", ".xlsm":
-		wb, err := sheet.ReadXLSX(path)
-		if err != nil {
-			return nil, false, err
-		}
-		return wb.Paragraphs(), false, nil
-	case ".ods":
-		wb, err := sheet.ReadODS(path)
+	case ".xlsx", ".xlsm", ".ods":
+		wb, err := readSpreadsheet(path)
 		if err != nil {
 			return nil, false, err
 		}
@@ -144,6 +138,9 @@ func Extract(ctx context.Context, path string) (paras []askyourdocs.Paragraph, o
 		return paras, false, err
 	case ".txt":
 		paras, err := extractTextFile(path, false)
+		return paras, false, err
+	case ".pptx", ".odt":
+		paras, err := extractOffice(path)
 		return paras, false, err
 	}
 	return nil, false, fmt.Errorf("unsupported format: %s", filepath.Ext(path))

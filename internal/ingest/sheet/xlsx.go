@@ -310,6 +310,7 @@ func (p *pkg) readSheet(name string, s *xlsxSheet) error {
 	var row []Cell
 	nextRow, nextCol := 0, 0
 	rowHidden := false
+	rowNum := 0
 
 	for !s.b.full() {
 		tok, err := dec.Token()
@@ -322,7 +323,7 @@ func (p *pkg) readSheet(name string, s *xlsxSheet) error {
 		switch t := tok.(type) {
 		case xml.EndElement:
 			if t.Name.Local == "row" && !rowHidden {
-				s.b.add(row)
+				s.b.add(rowNum, row)
 			}
 		case xml.StartElement:
 			switch t.Name.Local {
@@ -360,7 +361,7 @@ func (p *pkg) readSheet(name string, s *xlsxSheet) error {
 				if idx > nextRow {
 					s.b.addBlank()
 				}
-				nextRow = idx + 1
+				nextRow, rowNum = idx+1, idx+1
 				row, nextCol = nil, 0
 			case "c":
 				col, c, err := s.cell(dec, t, nextCol)

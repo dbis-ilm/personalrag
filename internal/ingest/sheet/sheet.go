@@ -48,7 +48,8 @@ type Sheet struct {
 	Name      string
 	Hidden    bool
 	Rows      [][]Cell
-	Truncated bool // rows or cells beyond the limits were dropped
+	RowNums   []int // sheet row number (1-based) of each row; 0 for a blank separator
+	Truncated bool  // rows or cells beyond the limits were dropped
 }
 
 // Workbook is a parsed spreadsheet file.
@@ -66,8 +67,8 @@ type builder struct {
 // full reports whether no more rows are wanted.
 func (b *builder) full() bool { return b.sheet.Truncated }
 
-// add appends a row, trimmed of trailing empty cells.
-func (b *builder) add(row []Cell) {
+// add appends row number num (1-based), trimmed of trailing empty cells.
+func (b *builder) add(num int, row []Cell) {
 	if b.full() {
 		return
 	}
@@ -80,10 +81,11 @@ func (b *builder) add(row []Cell) {
 	}
 	*b.cells += len(row)
 	b.sheet.Rows = append(b.sheet.Rows, row)
+	b.sheet.RowNums = append(b.sheet.RowNums, num)
 }
 
 // addBlank appends an empty row (a separator between tables).
-func (b *builder) addBlank() { b.add(nil) }
+func (b *builder) addBlank() { b.add(0, nil) }
 
 // merge describes a merged range, zero-based and inclusive.
 type merge struct{ r0, c0, r1, c1 int }

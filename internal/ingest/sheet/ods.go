@@ -150,7 +150,7 @@ func readODSContent(dec *xml.Decoder) (*Workbook, error) {
 						b.addBlank() // a million empty repeated rows are one separator
 					} else {
 						for i := 0; i < min(rowRepeat, 1000) && !b.full(); i++ {
-							b.add(row)
+							b.add(rowIdx+1+i, row)
 						}
 					}
 				}

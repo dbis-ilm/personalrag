@@ -1,4 +1,4 @@
-import { Fragment, KeyboardEvent, ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useRef, useState } from 'react'
 import { Events } from '@wailsio/runtime'
 import { AgentStep, AppService, DemoQuestion, Source, Turn } from '../../bindings/github.com/dbis-ilm/personalrag'
 import AgentSteps from '../components/AgentSteps'
@@ -8,13 +8,15 @@ import { toast } from '../components/Toasts'
 import { errorText } from '../App'
 import { fmtNumber, note, t } from '../i18n'
 import { caretAllows, emptyHistory, navigate, remember } from '../questionHistory'
+import { isMac } from '../platform'
+import { sourceLocation, sourcePages } from '../sourceLocation'
+import DocumentView from '../doc/DocumentView'
 
 type Mode = 'answer' | 'search' | 'agent'
 
 // A turn as shown: the stored Turn plus client-only state while it runs.
 type TurnView = Omit<Turn, 'sources'> & { sources: Source[]; searching?: boolean; streaming?: boolean; notice?: string; millis?: number; loadingMore?: boolean; extending?: boolean; steps?: AgentStep[] }
 
-const isMac = document.documentElement.classList.contains('platform-mac')
 const mod = () => (isMac ? '⌘' : t('common.ctrl'))
 const narrow = () => window.matchMedia('(max-width: 1180px)').matches
 
@@ -47,11 +49,32 @@ export default function AskView({
   const [active, setActive] = useState({ turn: 0, src: 0 })
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [previewOpen, setPreviewOpenState] = useState(() => readPref('previewOpen', true) && !narrow())
+  const [showExcerpt, setShowExcerptState] = useState(() => readPref('showExcerpt', false))
+  const [panelWidth, setPanelWidth] = useState(() => readNum('previewWidth', 520))
   const ownId = useRef('') // conversation this view just created; don't reload it
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [demoQuestions, setDemoQuestions] = useState<DemoQuestion[]>([])
 
+  const setShowExcerpt = (v: boolean) => {
+    setShowExcerptState(v)
+    writePref('showExcerpt', v)
+  }
+  // Dragging the panel's left edge resizes it; the width is remembered.
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const clamp = (x: number) => Math.round(Math.min(Math.max(320, window.innerWidth - x), Math.max(320, window.innerWidth - 560)))
+    const move = (ev: PointerEvent) => setPanelWidth(clamp(ev.clientX))
+    const up = (ev: PointerEvent) => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      writeNum('previewWidth', clamp(ev.clientX))
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+  }
   const setPreviewOpen = (open: boolean) => {
     setPreviewOpenState(open)
     writePref('previewOpen', open)
@@ -300,24 +323,19 @@ export default function AskView({
           <div style={{ flex: 1 }} />
           {conversationId && (
             <>
-              <button type="button" className="btn" onClick={() => onConversation('', scopeId)} title={`${t('app.newConversation')} (${MOD} N)`}>
-                <Icon name="plus" size={14} strokeWidth={2.2} />{t('ask.new')}
+              <button type="button" className="tool-btn" onClick={() => onConversation('', scopeId)} aria-label={t('app.newConversation')} title={`${t('app.newConversation')} (${MOD} N)`}>
+                <Icon name="plus" size={16} strokeWidth={2} />
               </button>
               <button
-                type="button" className={`btn${confirmDelete ? ' btn-danger' : ' btn-icon'}`} onClick={removeConversation} onBlur={() => setConfirmDelete(false)}
-                aria-label={t('ask.delete')}
+                type="button" className={confirmDelete ? 'btn btn-sm btn-danger' : 'tool-btn'} onClick={removeConversation} onBlur={() => setConfirmDelete(false)}
+                aria-label={t('ask.delete')} title={confirmDelete ? undefined : t('ask.delete')}
               >
-                {confirmDelete ? t('ask.confirmDelete') : <Icon name="trash" size={14} />}
+                {confirmDelete ? t('ask.confirmDelete') : <Icon name="trash" size={16} />}
               </button>
             </>
           )}
-          <div className="segmented" role="group" aria-label={t('ask.mode')}>
-            <button type="button" aria-pressed={mode === 'answer'} disabled={searchOnly} title={searchOnly ? t('ask.noAnswerModel') : undefined} onClick={() => setMode('answer')}>{t('ask.answer')}</button>
-            <button type="button" aria-pressed={mode === 'search'} onClick={() => setMode('search')}>{t('ask.searchOnly')}</button>
-            <button type="button" aria-pressed={mode === 'agent'} disabled={!agentModel} title={agentModel ? t('ask.agentHint', { model: agentModel }) : t('ask.noAgentModel')} onClick={() => setMode('agent')}>{t('ask.agent')}</button>
-          </div>
           <button
-            type="button" className="btn btn-icon" aria-controls="source-panel" aria-expanded={previewOpen}
+            type="button" className="tool-btn" aria-controls="source-panel" aria-expanded={previewOpen}
             aria-label={previewOpen ? t('ask.hidePanel') : t('ask.showPanel')}
             title={`${previewOpen ? t('ask.hidePanel') : t('ask.showPanel')} (${MOD} J)`}
             onClick={() => setPreviewOpen(!previewOpen)}
@@ -367,17 +385,17 @@ export default function AskView({
             {turns.map((turn, ti) => (
               <article key={turn.id} className="turn" aria-label={t('ask.turn', { n: ti + 1 })}>
                 <h1 className={ti === 0 ? 'question' : 'question followup'}>{turn.question}</h1>
-                {turn.standalone && <div className="meta-line">{t('ask.searchedFor', { q: turn.standalone })}</div>}
 
                 {turn.mode === 'agent' && (
                   <AgentSteps steps={turn.steps ?? []} running={!turn.done} model={agentModel} onStop={() => AppService.StopAgent(turn.id)} />
                 )}
                 {turn.mode !== 'agent' && <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div className="meta-line">
+                  <div className="meta-line" title={turn.standalone ? t('ask.searchedFor', { q: turn.standalone }) : undefined}>
                     <Icon name="search" size={13} strokeWidth={2} />
                     {turn.searching
                       ? <span>{t('ask.searching')}</span>
                       : <span>{turn.hasMore ? t('ask.hitsMore', { count: turn.sources.length }) : t('ask.hits', { count: turn.sources.length })}{turn.millis !== undefined && ` · ${fmtNumber(turn.millis / 1000, 2)} s`}</span>}
+                    {rewritten(turn) && <span className="meta-query">· {t('ask.searchedFor', { q: turn.standalone })}</span>}
                   </div>
                   {turn.notice && <div className="inline-note"><Icon name="alert" size={13} strokeWidth={2.2} />{turn.notice}</div>}
                   {!turn.searching && turn.sources.length === 0 && !turn.error && (
@@ -385,28 +403,16 @@ export default function AskView({
                   )}
 
                   {turn.mode === 'answer' ? (
-                    <div className="source-grid">
-                      {turn.sources.length > 4 && (
-                        <span className="muted source-rest">{t('ask.moreSources', { count: turn.sources.length - 4 })}</span>
-                      )}
-                      {turn.sources.slice(0, 4).map((s, i) => (
-                        <button key={s.chunkId} type="button" className="source-card" aria-pressed={active.turn === ti && active.src === i} onClick={() => show(ti, i)}>
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                            <span className="source-num">{s.n}</span>
-                            <span className="source-file">{s.file}</span>
-                          </span>
-                          <span className="source-loc">{s.location}</span>
-                          <span className="source-short">„{s.short}“</span>
-                        </button>
-                      ))}
-                    </div>
+                    turn.sources.length > 0 && (
+                      <SourceChips turn={turn} active={previewOpen && active.turn === ti ? active.src : -1} onShow={(i) => show(ti, i)} />
+                    )
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {turn.sources.map((s, i) => (
                         <button key={s.chunkId} type="button" className="hit-row" aria-pressed={active.turn === ti && active.src === i} onClick={() => show(ti, i)}>
                           <span className="muted" style={{ fontSize: 12, fontWeight: 700, paddingTop: 2 }}>{s.n}</span>
                           <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-                            <span style={{ fontWeight: 600 }}>{s.file} <span className="muted" style={{ fontWeight: 400 }}>· {s.location}</span></span>
+                            <span style={{ fontWeight: 600 }}>{s.file} <span className="muted" style={{ fontWeight: 400 }}>· {sourceLocation(s)}</span></span>
                             <span style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--text-2)' }}>{s.short}</span>
                           </span>
                           <span className="score-bar" aria-label={t('ask.relevance', { pct: Math.round(s.score * 100) })}><span style={{ width: `${Math.round(s.score * 100)}%` }} /></span>
@@ -440,11 +446,14 @@ export default function AskView({
                     {turn.done && !turn.error && (turn.confidence || (turn.mode === 'agent' && turn.answer)) && (
                       <div className="answer-foot">
                         {turn.confidence ? (
-                          <span className={`chip ${turn.confidence === 'high' ? 'kind-ok' : turn.confidence === 'medium' ? 'kind-warn' : 'kind-error'}`} style={{ fontSize: 12.5, padding: '5px 10px', borderRadius: 14 }}>
-                            <Icon name={turn.confidence === 'high' ? 'check' : 'alert'} size={13} strokeWidth={2.4} />
-                            {t('ask.confidence', { level: confidenceLabel(turn.confidence) })}{turn.note && ` · ${turn.note}`}
-                          </span>
-                        ) : <span className="muted" style={{ fontSize: 12.5 }}>{t('ask.agent')} · {turn.note}</span>}
+                          <>
+                            <span className={`confidence text-${turn.confidence === 'high' ? 'ok' : turn.confidence === 'medium' ? 'warn' : 'denied'}`} title={turn.note || undefined}>
+                              <Icon name={turn.confidence === 'high' ? 'check' : 'alert'} size={13} strokeWidth={2.4} />
+                              {t('ask.confidence', { level: confidenceLabel(turn.confidence) })}
+                            </span>
+                            {turn.note && <span className="muted">· {turn.note}</span>}
+                          </>
+                        ) : <span className="muted">{t('ask.agent')} · {turn.note}</span>}
                         <div style={{ flex: 1 }} />
                         <ShareMenu question={turn.question} answer={turn.answer} sources={turn.sources} />
                       </div>
@@ -479,9 +488,14 @@ export default function AskView({
             <label htmlFor="q" className="sr-only">{turns.length ? t('ask.followupLabel') : t('ask.questionLabel')}</label>
             <textarea
               id="q" ref={inputRef} rows={1} value={draft} autoFocus disabled={!hasCollections}
-              placeholder={!hasCollections ? t('ask.addFolderFirst') : `${turns.length ? t('ask.askFollowup') : t('ask.ask')} … (${t('ask.sendHint')}, ${t('ask.historyHint')}${searchOnly ? '' : `, ${MOD} K ${t('ask.searchOnly')}`})`}
+              placeholder={!hasCollections ? t('ask.addFolderFirst') : `${turns.length ? t('ask.askFollowup') : t('ask.ask')} … (${t('ask.historyHint')})`}
               onChange={(e) => { setDraft(e.target.value); asked.current = { ...asked.current, index: -1 } }} onKeyDown={onKeyDown}
             />
+            <div className="segmented segmented-sm" role="group" aria-label={t('ask.mode')}>
+              <button type="button" aria-pressed={mode === 'answer'} disabled={searchOnly} title={searchOnly ? t('ask.noAnswerModel') : `${t('ask.answer')} (${MOD} K)`} onClick={() => setMode('answer')}>{t('ask.answer')}</button>
+              <button type="button" aria-pressed={mode === 'search'} title={`${t('ask.searchOnly')} (${MOD} K)`} onClick={() => setMode('search')}>{t('ask.searchMode')}</button>
+              <button type="button" aria-pressed={mode === 'agent'} disabled={!agentModel} title={agentModel ? t('ask.agentHint', { model: agentModel }) : t('ask.noAgentModel')} onClick={() => setMode('agent')}>{t('ask.agent')}</button>
+            </div>
             <button type="submit" className="send" aria-label={t('ask.send')} disabled={!draft.trim() || busy}>
               <Icon name="send" strokeWidth={2} />
             </button>
@@ -491,43 +505,62 @@ export default function AskView({
 
       {previewOpen && <div className="preview-scrim" onClick={() => setPreviewOpen(false)} aria-hidden="true" />}
       {previewOpen && (
-        <aside id="source-panel" className="preview" aria-label={t('ask.preview')}>
-          <div className="preview-head">
-            <span className="section-label" style={{ padding: 0 }}>{t('ask.source')}</span>
-            <button type="button" className="icon-btn" aria-label={t('ask.hidePanel')} onClick={() => setPreviewOpen(false)}>
-              <Icon name="close" size={14} strokeWidth={2.2} />
-            </button>
-          </div>
+        <aside id="source-panel" className="preview" aria-label={t('ask.preview')} style={{ width: panelWidth }}>
+          <div className="preview-resize" onPointerDown={startResize} aria-hidden="true" />
           {current ? (
             <>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                <span className="source-num" style={{ minWidth: 24, height: 24, fontSize: 12 }}>{current.n}</span>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-                  <span style={{ fontSize: 15, fontWeight: 650, overflowWrap: 'anywhere' }}>{current.file}</span>
-                  <span className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{current.dir}</span>
+              <div className="preview-head">
+                <span className="source-num">{current.n}</span>
+                <div className="preview-title">
+                  <span className="preview-file">{current.file}</span>
+                  <span className="muted preview-dir" title={current.dir}>{current.dir} · {sourceLocation(current)}</span>
                 </div>
+                <button type="button" className="tool-btn" aria-label={t('common.open')} title={t('common.open')} onClick={() => fileAction(AppService.OpenDocument, current.fullPath)}>
+                  <Icon name="external" size={15} />
+                </button>
+                <button type="button" className="tool-btn" aria-label={isMac ? t('ask.revealFinder') : t('ask.revealExplorer')} title={isMac ? t('ask.revealFinder') : t('ask.revealExplorer')} onClick={() => fileAction(AppService.RevealDocument, current.fullPath)}>
+                  <Icon name="folder" size={15} />
+                </button>
+                <button type="button" className="tool-btn" aria-label={t('ask.hidePanel')} title={`${t('ask.hidePanel')} (${MOD} J)`} onClick={() => setPreviewOpen(false)}>
+                  <Icon name="close" size={15} strokeWidth={2.2} />
+                </button>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <button type="button" className="btn" onClick={() => fileAction(AppService.OpenDocument, current.fullPath)}><Icon name="external" size={14} />{t('common.open')}</button>
-                <button type="button" className="btn" onClick={() => fileAction(AppService.RevealDocument, current.fullPath)}>{isMac ? t('ask.revealFinder') : t('ask.revealExplorer')}</button>
+              <div className="segmented segmented-sm preview-switch" role="group" aria-label={t('doc.view')}>
+                <button type="button" aria-pressed={!showExcerpt} onClick={() => setShowExcerpt(false)}>{t('doc.document')}</button>
+                <button type="button" aria-pressed={showExcerpt} onClick={() => setShowExcerpt(true)}>{t('doc.excerpt')}</button>
               </div>
-              <div className="excerpt">
-                <div className="excerpt-meta">{current.location}</div>
-                {current.before && <p className="excerpt-context">{tidy(current.before)}</p>}
-                <div className="excerpt-hit">
-                  {paragraphs(current.highlight).map((p, i) => <p key={i}>{emphasize(p, terms)}</p>)}
+              {showExcerpt ? (
+                <div className="excerpt-scroll">
+                  <div className="excerpt">
+                    {current.before && <p className="excerpt-context">{tidy(current.before)}</p>}
+                    <div className="excerpt-hit">
+                      {paragraphs(current.highlight).map((p, i) => <p key={i}>{emphasize(p, terms)}</p>)}
+                    </div>
+                    {current.after && <p className="excerpt-context">{tidy(current.after)}</p>}
+                  </div>
+                  <div className="preview-foot">
+                    <Icon name="lock" size={12} strokeWidth={2} />
+                    {t('ask.excerptNote')}
+                  </div>
                 </div>
-                {current.after && <p className="excerpt-context">{tidy(current.after)}</p>}
-              </div>
-              <div className="muted" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                <Icon name="lock" size={13} strokeWidth={2} />
-                {t('ask.excerptNote')}
-              </div>
+              ) : (
+                <DocumentView
+                  path={current.fullPath} file={current.file} pages={sourcePages(current)} passage={current.highlight}
+                  onExcerpt={() => setShowExcerpt(true)}
+                />
+              )}
             </>
           ) : (
-            <div className="muted" style={{ margin: 'auto', textAlign: 'center', maxWidth: 260, lineHeight: 1.5 }}>
-              {t('ask.previewEmpty')}
-            </div>
+            <>
+              <div className="preview-head" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="tool-btn" aria-label={t('ask.hidePanel')} title={`${t('ask.hidePanel')} (${MOD} J)`} onClick={() => setPreviewOpen(false)}>
+                  <Icon name="close" size={15} strokeWidth={2.2} />
+                </button>
+              </div>
+              <div className="muted" style={{ margin: 'auto', padding: '0 20px', textAlign: 'center', maxWidth: 300, lineHeight: 1.5 }}>
+                {t('ask.previewEmpty')}
+              </div>
+            </>
           )}
         </aside>
       )}
@@ -551,6 +584,48 @@ function paragraphs(s: string): string[] {
   return tidy(s).split(/\n\n/).filter((p) => p.trim() !== '')
 }
 
+// rewritten is true when the search used a reworded question (follow-ups).
+function rewritten(turn: TurnView): boolean {
+  const norm = (q: string) => q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  return !!turn.standalone && norm(turn.standalone) !== norm(turn.question)
+}
+
+// SourceChips lists a turn's sources compactly: those the answer cites, the
+// rest behind a toggle.
+function SourceChips({ turn, active, onShow }: { turn: TurnView; active: number; onShow: (i: number) => void }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? turn.sources : featured(turn)
+  const hidden = turn.sources.length - shown.length
+  return (
+    <div className="source-chips">
+      {shown.map((s) => {
+        const i = turn.sources.indexOf(s)
+        const where = sourceLocation(s)
+        return (
+          <button key={s.chunkId} type="button" className="source-chip" aria-pressed={active === i} onClick={() => onShow(i)} title={`${s.file} · ${where}`}>
+            <span className="source-num">{s.n}</span>
+            <span className="source-file">{s.file}</span>
+            <span className="source-loc">{where}</span>
+          </button>
+        )
+      })}
+      {(hidden > 0 || all) && (
+        <button type="button" className="source-more" onClick={() => setAll(!all)}>
+          {all ? t('ask.fewerSources') : t('ask.moreSources', { count: hidden })}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// featured are the sources the answer cites; before there is an answer (or
+// if it cites none), the best four matches.
+function featured(turn: TurnView): Source[] {
+  const cited = new Set([...turn.answer.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])))
+  const hits = turn.sources.filter((s) => cited.has(s.n))
+  return hits.length > 0 ? hits : turn.sources.slice(0, 4)
+}
+
 function confidenceLabel(c: string): string {
   return c === 'high' || c === 'medium' || c === 'low' ? t(`conf.${c}`) : c
 }
@@ -572,16 +647,17 @@ function emphasize(text: string, terms: string[]): ReactNode {
   return text.split(re).map((part, i) => (i % 2 === 1 ? <mark key={i} className="term">{part}</mark> : <Fragment key={i}>{part}</Fragment>))
 }
 
-// Renders paragraphs with **bold**, "- " list lines and [n] citation markers.
+// Renders paragraphs with **bold**, *italic*, "- " list lines and [n] citation markers.
 function renderAnswer(text: string, cite: (n: number) => void, streaming: boolean): ReactNode {
   const paras = text.split(/\n\s*\n+/)
-  const inline = (s: string) => s.split(/(\*\*[^*]+\*\*|\[\d+\])/g).map((part, i) => {
+  const inline = (s: string) => s.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\d+\])/g).map((part, i) => {
     const c = part.match(/^\[(\d+)\]$/)
     if (c) {
       const n = Number(c[1])
       return <button key={i} type="button" className="cite" onClick={() => cite(n)} aria-label={t('ask.showSource', { n })}>{n}</button>
     }
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={i}>{part.slice(2, -2)}</strong>
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) return <em key={i}>{part.slice(1, -1)}</em>
     return <Fragment key={i}>{part}</Fragment>
   })
   return paras.map((p, pi) => {
@@ -607,6 +683,23 @@ function renderAnswer(text: string, cite: (n: number) => void, streaming: boolea
     }
     return <p key={pi}>{inline(p)}{caret}</p>
   })
+}
+
+function readNum(key: string, fallback: number): number {
+  try {
+    const v = Number(localStorage.getItem(`personalrag.${key}`))
+    return Number.isFinite(v) && v >= 320 ? v : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeNum(key: string, value: number) {
+  try {
+    localStorage.setItem(`personalrag.${key}`, String(value))
+  } catch {
+    // ignore
+  }
 }
 
 // Per-viewer UI preferences; storage may be unavailable, so never rely on it.

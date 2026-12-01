@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,7 +136,8 @@ type Source struct {
 	File      string  `json:"file"`
 	Dir       string  `json:"dir"`
 	FullPath  string  `json:"fullPath"`
-	Location  string  `json:"location"`
+	Location  string  `json:"location"` // section, or the format; without the page
+	Pages     string  `json:"pages"`    // "3" or "3-4"; empty when the format has no pages
 	Section   string  `json:"section"`
 	Score     float64 `json:"score"` // 0–1, relative to the best hit
 	Short     string  `json:"short"`
@@ -938,6 +940,65 @@ func (s *AppService) RevealDocument(path string) error {
 	default:
 		return exec.Command("xdg-open", filepath.Dir(path)).Start()
 	}
+}
+
+// documentPath is the asset route the source panel loads documents from.
+const documentPath = "/_personalrag/document"
+
+// documentMiddleware serves the bytes of an indexed file to the source panel
+// (GET documentPath?path=...), which renders and highlights it. For office
+// formats the frontend cannot render (PowerPoint, Excel, OpenDocument),
+// &as=html returns the view ingest builds from the same text it indexes.
+// Files outside the index are refused. Everything goes out as an opaque
+// download in a sandbox, so an indexed HTML file can never run in the app.
+func (s *AppService) documentMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != documentPath {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		path := r.URL.Query().Get("path")
+		if path == "" || s.checkIndexed(path) != nil {
+			http.NotFound(w, r)
+			return
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer f.Close()
+		fi, err := f.Stat()
+		if err != nil || fi.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("Content-Disposition", "attachment")
+		h.Set("Content-Security-Policy", "sandbox")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cache-Control", "no-store")
+		if r.URL.Query().Get("as") == "html" {
+			if !ingest.RendersHTML(path) {
+				http.NotFound(w, r)
+				return
+			}
+			view, err := ingest.RenderHTML(path)
+			if err != nil {
+				slog.Warn("document view", "file", filepath.Base(path), "err", err)
+				http.Error(w, "unreadable", http.StatusUnprocessableEntity)
+				return
+			}
+			http.ServeContent(w, r, "", fi.ModTime(), strings.NewReader(view))
+			return
+		}
+		http.ServeContent(w, r, "", fi.ModTime(), f)
+	})
 }
 
 // checkIndexed restricts file actions to files in the index.
@@ -1795,23 +1856,16 @@ func (s *AppService) collectionName(id string) string {
 
 func toSource(r rag.Result, best float64) Source {
 	h := r.Hit
-	var loc []string
-	if p := rag.Pages(h.Pages); p != "" {
-		if strings.Contains(p, "-") {
-			loc = append(loc, "Seiten "+p)
-		} else {
-			loc = append(loc, "Seite "+p)
-		}
-	}
+	pages := rag.Pages(h.Pages)
+	// The UI writes the page label in its current language and puts the
+	// location after it; without either, the format stands in.
 	section := h.Section
 	if section == "" {
 		section = h.Breadcrumb
 	}
-	if section != "" {
-		loc = append(loc, section)
-	}
-	if len(loc) == 0 {
-		loc = append(loc, strings.ToUpper(strings.TrimPrefix(filepath.Ext(h.Path), ".")))
+	loc := section
+	if loc == "" && pages == "" {
+		loc = strings.ToUpper(strings.TrimPrefix(filepath.Ext(h.Path), "."))
 	}
 	score := 0.0
 	if best > 0 {
@@ -1821,7 +1875,7 @@ func toSource(r rag.Result, best float64) Source {
 	before, hl, after := splitParent(h.ParentText, text)
 	return Source{
 		N: r.N, ChunkID: h.ChunkID, File: filepath.Base(h.Path), Dir: displayPath(filepath.Dir(h.Path)), FullPath: h.Path,
-		Location: strings.Join(loc, " · "), Section: section, Score: score,
+		Location: loc, Pages: pages, Section: section, Score: score,
 		Short: truncate(oneLine(text), 150), Before: before, Highlight: hl, After: after,
 	}
 }

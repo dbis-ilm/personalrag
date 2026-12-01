@@ -8,6 +8,7 @@ import AskView from './views/AskView'
 import SourcesView from './views/SourcesView'
 import AgentsView from './views/AgentsView'
 import SetupView from './views/SetupView'
+import { isMac } from './platform'
 import { Key, fmtDateTime, relDay, setLang, t } from './i18n'
 
 export type View = 'ask' | 'sources' | 'agents' | 'settings'
@@ -63,8 +64,7 @@ export default function App() {
   // Mod+N starts a new conversation.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const mac = document.documentElement.classList.contains('platform-mac')
-      if ((mac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === 'n') {
+      if ((isMac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault()
         setConversationId('')
         setView('ask')

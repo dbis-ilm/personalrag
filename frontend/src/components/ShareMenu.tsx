@@ -4,6 +4,7 @@ import { AppService, Source } from '../../bindings/github.com/dbis-ilm/personalr
 import { errorText } from '../App'
 import { fmtDate, t } from '../i18n'
 import { toHTML, toMarkdown, toPlain, type ShareInput } from '../share'
+import { sourceLocation } from '../sourceLocation'
 import Icon from './Icon'
 import { toast } from './Toasts'
 
@@ -27,7 +28,7 @@ export default function ShareMenu({ question, answer, sources }: { question: str
   const input = (): ShareInput => ({
     question,
     answer,
-    sources: sources.map((s) => ({ n: s.n, file: s.file, location: s.location, short: s.short })),
+    sources: sources.map((s) => ({ n: s.n, file: s.file, location: sourceLocation(s), short: s.short })),
     labels: { question: t('share.question'), sources: t('share.sources'), footer: t('share.footer', { date: fmtDate(Date.now()) }) },
   })
 
