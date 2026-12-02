@@ -9,7 +9,7 @@ PersonalRAG is a desktop app for macOS and Windows that answers questions about 
 
 It is built with [Wails v3](https://v3.wails.io) (Go backend, React/TypeScript UI) on top of the [askyourdocs](https://github.com/dbis-ilm/askyourdocs) RAG library.
 
-> **Status: early development.** The app works on macOS (Apple Silicon) for daily use. It has been tested on Windows 10/11 (x64) desktops, and it builds and passes its tests on Windows and Ubuntu 24.04 in CI; it has not been tested on a Linux desktop yet, so Linux (Ubuntu with GNOME) is experimental. There are no signed releases yet; build it from source (see below).
+> **Status: early development.** The app works on macOS (Apple Silicon) for daily use. It has been tested on Windows 10/11 (x64) desktops, and it builds and passes its tests on Windows and Ubuntu 24.04 in CI; it has not been tested on a Linux desktop yet, so Linux (Ubuntu with GNOME) is experimental. Releases come as unsigned packages for macOS, Windows and Linux on the [releases page](https://github.com/dbis-ilm/personalrag/releases); the systems warn on first start. You can also build it from source (see below).
 
 ## Features
 
