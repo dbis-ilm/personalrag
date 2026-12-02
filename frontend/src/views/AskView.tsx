@@ -1,4 +1,4 @@
-import { Fragment, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Events } from '@wailsio/runtime'
 import { AgentStep, AppService, DemoQuestion, Source, Turn } from '../../bindings/github.com/dbis-ilm/personalrag'
 import AgentSteps from '../components/AgentSteps'
@@ -57,6 +57,14 @@ export default function AskView({
   const ownId = useRef('') // conversation this view just created; don't reload it
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  // The composer grows with its text up to the CSS max-height (WKWebView has no
+  // field-sizing: content); beyond that it scrolls.
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [draft])
   const [demoQuestions, setDemoQuestions] = useState<DemoQuestion[]>([])
 
   const setView = (v: PanelView) => {
