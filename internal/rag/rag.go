@@ -74,6 +74,7 @@ type Engine struct {
 	condense   ai.Prompt
 	extract    ai.Prompt
 	generate   ai.Prompt
+	queryDoc   ai.Prompt
 	expand     ai.Prompt
 	checkRules ai.Prompt
 	checkFacts ai.Prompt
@@ -92,12 +93,13 @@ func New(g *genkit.Genkit, st *store.Store, llm ai.Model, llmConfig any) (*Engin
 	e.condense = genkit.LookupPrompt(g, "condense")
 	e.extract = genkit.LookupPrompt(g, "extract")
 	e.generate = genkit.LookupPrompt(g, "generate")
+	e.queryDoc = genkit.LookupPrompt(g, "query_document")
 	e.expand = genkit.LookupPrompt(g, "expand")
 	e.checkRules = genkit.LookupPrompt(g, "check_rules")
 	e.checkFacts = genkit.LookupPrompt(g, "check_facts")
 	e.checkJudge = genkit.LookupPrompt(g, "check_judge")
-	if e.rerank == nil || e.qa == nil || e.qaMore == nil || e.condense == nil || e.extract == nil || e.generate == nil || e.expand == nil || e.checkRules == nil || e.checkFacts == nil || e.checkJudge == nil {
-		return nil, errors.New("prompts rerank/qa/qa_more/condense/extract/generate/expand/check_rules/check_facts/check_judge not loaded")
+	if e.rerank == nil || e.qa == nil || e.qaMore == nil || e.condense == nil || e.extract == nil || e.generate == nil || e.queryDoc == nil || e.expand == nil || e.checkRules == nil || e.checkFacts == nil || e.checkJudge == nil {
+		return nil, errors.New("prompts rerank/qa/qa_more/condense/extract/generate/query_document/expand/check_rules/check_facts/check_judge not loaded")
 	}
 	return e, nil
 }
@@ -241,25 +243,47 @@ func isWordRune(r rune) bool {
 // Deeper lists can reorder the fused ranking slightly, so a caller paging
 // through results should skip chunks it has already shown.
 func (e *Engine) SearchN(ctx context.Context, question, collectionID string, n int) (Search, error) {
+	return e.search(ctx, question, collectionID, 0, n)
+}
+
+// SearchDocument is SearchN over the passages of one document. It does not
+// look for other words: they tell documents apart, and here there is one.
+func (e *Engine) SearchDocument(ctx context.Context, question string, documentID int64, n int) (Search, error) {
+	return e.search(ctx, question, "", documentID, n)
+}
+
+func (e *Engine) search(ctx context.Context, question, collectionID string, documentID int64, n int) (Search, error) {
 	var out Search
 	candidates := max(candidatesPerList, n)
-	vec, err := e.st.Retrieve(ctx, question, candidates, collectionID)
+	var vec, kw []store.Hit
+	var err error
+	if documentID != 0 {
+		vec, err = e.st.RetrieveDocument(ctx, question, candidates, documentID)
+	} else {
+		vec, err = e.st.Retrieve(ctx, question, candidates, collectionID)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "vector search failed, keyword only", "err", err)
 		out.VectorErr = err
 	}
-	kw, err := e.st.KeywordSearch(ctx, question, candidates, collectionID, store.GermanStopWords)
+	if documentID != 0 {
+		kw, err = e.st.KeywordSearchDocument(ctx, question, candidates, documentID, store.GermanStopWords)
+	} else {
+		kw, err = e.st.KeywordSearch(ctx, question, candidates, collectionID, store.GermanStopWords)
+	}
 	if err != nil {
 		return out, fmt.Errorf("keyword search: %w", err)
 	}
 	kwWeight := 1.0
-	if out.Expanded = e.expansions(ctx, question, collectionID); len(out.Expanded) > 0 {
-		if len(kw) < sparseKeywordHits {
-			kwWeight = expandedKeywordWeight
-		}
-		kw, err = e.st.KeywordSearch(ctx, question+" "+strings.Join(out.Expanded, " "), candidates, collectionID, store.GermanStopWords)
-		if err != nil {
-			return out, fmt.Errorf("keyword search: %w", err)
+	if documentID == 0 {
+		if out.Expanded = e.expansions(ctx, question, collectionID); len(out.Expanded) > 0 {
+			if len(kw) < sparseKeywordHits {
+				kwWeight = expandedKeywordWeight
+			}
+			kw, err = e.st.KeywordSearch(ctx, question+" "+strings.Join(out.Expanded, " "), candidates, collectionID, store.GermanStopWords)
+			if err != nil {
+				return out, fmt.Errorf("keyword search: %w", err)
+			}
 		}
 	}
 
@@ -508,6 +532,21 @@ func (e *Engine) GeneratePart(ctx context.Context, task, document, part, text st
 		"text":     askyourdocs.WrapUntrusted("document", text),
 	})
 }
+
+// AnswerDocument answers question from the text of one document, which must
+// fit the model's context whole. The text keeps its [Page n] markers, so the
+// answer can name pages.
+func (e *Engine) AnswerDocument(ctx context.Context, question, document, text string) (string, error) {
+	return e.runPrompt(ctx, e.queryDoc, map[string]any{
+		"question": askyourdocs.SanitizeUntrusted(question),
+		"document": askyourdocs.SanitizeUntrusted(document),
+		"text":     askyourdocs.WrapUntrusted("document", text),
+	})
+}
+
+// ContextBudget is the number of characters of source text one answer is
+// built from.
+const ContextBudget = contextBudget
 
 // CheckRulesPart asks the answer model for the checkable rules in one part
 // of a rule document; scope says which rules count (may be empty). The

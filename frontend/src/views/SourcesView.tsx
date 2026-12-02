@@ -3,7 +3,7 @@ import { Events } from '@wailsio/runtime'
 import { AppService, Collection, Document, Folder } from '../../bindings/github.com/dbis-ilm/personalrag'
 import Icon from '../components/Icon'
 import { toast } from '../components/Toasts'
-import { errorText } from '../App'
+import { DocScope, errorText } from '../App'
 import { Key, fmtDate, note, t } from '../i18n'
 import { isMac } from '../platform'
 import { documentURL } from '../doc/DocumentView'
@@ -85,7 +85,7 @@ function NotesEditor({ c, onDone }: { c: Collection; onDone: () => void }) {
   )
 }
 
-export default function SourcesView({ onAddFolder }: { onAddFolder: () => void }) {
+export default function SourcesView({ onAddFolder, onAskDocument }: { onAddFolder: () => void; onAskDocument: (doc: DocScope) => void }) {
   const [folders, setFolders] = useState<Folder[]>([])
   const [collections, setCollections] = useState<Collection[]>([])
   const [all, setAll] = useState<Document[]>([])
@@ -206,22 +206,27 @@ export default function SourcesView({ onAddFolder }: { onAddFolder: () => void }
                       </div>
                     </td>
                     <td>{d.collection}</td>
-                    <td style={{ color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{d.format}{d.chunks > 0 && <span className="muted"> · {t('src.chunks', { count: d.chunks })}</span>}</td>
+                    <td style={{ color: 'var(--text-2)' }}>{d.format}{d.chunks > 0 && <div className="muted" style={{ fontSize: 12 }}>{t('src.chunks', { count: d.chunks })}</div>}</td>
                     <td style={{ color: 'var(--text-2)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{fmtDate(d.modTime)}</td>
                     <td>
                       <span className={`chip kind-${d.status}`}><span className="chip-dot" />{STATUS[d.status] ? t(STATUS[d.status].label) : d.status}</span>
                       {d.note && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{note(d.note)}</div>}
                     </td>
-                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <td>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                       {STATUS[d.status]?.action && (
                         <button type="button" className="btn btn-sm" onClick={() => act(AppService.Reindex(d.fullPath), t('src.reindexing', { name: d.name }))}>{t(STATUS[d.status].action!)}</button>
-                      )}{' '}
+                      )}
                       {d.status === 'ok' && hasTextView(d.name) && (
                         <button type="button" className="btn btn-sm" aria-expanded={textFor === d.fullPath} onClick={() => setTextFor(textFor === d.fullPath ? '' : d.fullPath)}>
                           {textFor === d.fullPath ? t('src.hideText') : t('src.showText')}
                         </button>
-                      )}{' '}
+                      )}
+                      {d.status === 'ok' && (
+                        <button type="button" className="btn btn-sm" onClick={() => onAskDocument({ id: d.id, name: d.name })}>{t('ask.askDocument')}</button>
+                      )}
                       <button type="button" className="btn btn-sm" onClick={() => act(AppService.RevealDocument(d.fullPath))}>{isMac ? t('src.inFinder') : t('src.inExplorer')}</button>
+                      </div>
                     </td>
                   </tr>
                   {textFor === d.fullPath && (

@@ -55,12 +55,12 @@ All other rules (structure, abstracts, citation style, language, figure captions
 | --- | --- | --- |
 | Client | OpenCode, Claude Desktop, Claude Code, Cursor, … | The agent model chosen under Settings › Models |
 | Collections | Only those shared under **Agents** | All collections |
-| Tools | `list_collections`, `list_documents`, `read_document`, `search_documents`, `extract`, `generate`, `check` | the same, plus `calc` |
+| Tools | `list_collections`, `list_documents`, `read_document`, `search_documents`, `extract`, `generate`, `query_document`, `check` | the same, plus `calc` |
 | Log | Access log in the app, client name per call | Access log (client "PersonalRAG Agent") and live steps in the chat |
 
 All tools are read-only. A document of a collection that is not shared is reported as "not found", not as forbidden, so agents learn nothing about it.
 
-"Document text stays on this computer" (in-app agent): the agent gets no `read_document`, and `search_documents` returns where passages are (document, pages, section) without their text. Text is read only by `extract`, `generate` and `check`, i.e. by the local answer model, and only their results reach the agent model.
+"Document text stays on this computer" (in-app agent): the agent gets no `read_document`, and `search_documents` returns where passages are (document, pages, section) without their text. Text is read only by `extract`, `generate`, `query_document` and `check`, i.e. by the local answer model, and only their results reach the agent model.
 
 ## Tools
 
@@ -119,6 +119,17 @@ Creates content from one document with the user's local model: exam questions, a
 
 The result has one entry per part like `extract`. Parts are handled one by one, so a summary of a long document comes as one summary per part; ask per chapter (`pages`) for a coherent result. Results are cached under their own key (model, task, part text), separate from `extract`.
 
+### `query_document`
+
+Answers a question about one document with the user's local model, grounded in its text. Where `search_documents` returns passages across the collections and `extract` reads every part, this is a discursive answer about one document, with page references.
+
+| Parameter | Meaning |
+| --- | --- |
+| `document_id`, `question` | The document and what to know about it |
+| `pages` | Only these pages, e.g. one chapter |
+
+A document of up to 24 000 characters (after `pages`) goes to the model whole, with its `[Page n]` markers, so the answer names pages as `(S. 3)` and does not depend on retrieval. The result has `whole_document: true`, and the answer is cached per model, question and text. A longer document is searched (vector and keyword, limited to that document, without the model's synonyms), the best passages are rated and the answer cites them as `[n]`; `sources` gives pages and section of each. That answer rests on the best passages only: for a summary or a list of every item in a long document, use `generate` or `extract`. Document text and injection protection are as for `extract`.
+
 ### `check`
 
 Checks one document against the rules of another, e.g. a thesis against examination regulations. Hybrid: the model reads, code decides.
@@ -167,7 +178,7 @@ Limits: one variable per rule; a judged `met` rests on the quotes found in the p
 | --- | --- |
 | `outputs` | Read-only list of all earlier tool results of the run, in call order; each a dict `{tool, input, document, document_id, text, result}`: `input` is the call's arguments as a dict (`o["input"]["document_id"]`), `document` the file name, `text` the lines found for `extract` (parts without a match left out) or the text for `read_document`, and `result` the tool's whole result as a dict (`o["result"]["parts"][0]["result"]`). Includes the calls made inside scripts |
 | `state` | A dict for the whole run that scripts can change in place; variables of earlier calls are there as well, read-only (see below) |
-| `list_collections`, `list_documents`, `search_documents`, `extract`, `generate`, `check` | The tools as functions (see below) |
+| `list_collections`, `list_documents`, `search_documents`, `extract`, `generate`, `query_document`, `check` | The tools as functions (see below) |
 | `read_document` | Likewise, unless the text is kept local |
 | `json` | `json.encode`, `json.decode` |
 | `math` | Starlark's math module (`floor`, `sqrt`, …) |

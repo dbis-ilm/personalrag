@@ -343,6 +343,59 @@ cases:
       - Standorten
     min_concepts: 3
   note: Chapter 3 (locks, serializability) against chapter 6 (distributed commit with a coordinator); an answer must keep the two apart.
+- id: skript-2pl-seite-dokument
+  folder: skript
+  mode: answer
+  document: database-systems.pdf
+  benchmark_only: true
+  question: Auf welcher Seite wird das Zwei-Phasen-Sperrprotokoll (Two-Phase Locking) erklärt?
+  expect:
+    documents:
+    - database-systems.pdf
+    concepts:
+    - - Seite 5
+      - S. 5
+      - page 5
+      - p. 5
+    min_concepts: 1
+  note: "\"Ask about this document\": the same question as skript-2pl-seite, searched in the one file only. Two-phase commit (chapter 6) is a different protocol."
+- id: pruefung-quellen-dokument
+  folder: pruefung
+  mode: answer
+  document: leitfaden-abschlussarbeiten.pdf
+  benchmark_only: true
+  question: Wie viele Quellen verlangt dieses Dokument mindestens?
+  expect:
+    documents:
+    - leitfaden-abschlussarbeiten.pdf
+    contains:
+    - "20"
+  note: "\"Ask about this document\": \"this document\" is the guide for theses, so the question names no topic of its own; the search is limited to that file."
+- id: pruefung-regeln-dokument
+  folder: pruefung
+  mode: agent
+  document: bachelorarbeit-jana-meier.docx
+  benchmark_only: true
+  question: Bewerte dieses Dokument anhand der Regeln aus der Sammlung. Nenne für jede Regel, ob sie eingehalten ist, mit Begründung.
+  expect:
+    concepts:
+    - - "81"
+      - "85"
+    - - Eigenständigkeitserklärung
+      - Selbstständigkeitserklärung
+      - Selbständigkeitserklärung
+      - eidesstattliche Erklärung
+    - - 12 Quellen
+      - 12 Einträge
+      - 12 Literatur
+      - zwölf
+      - nur 12
+      - 12 Titel
+      - 12 Referenzen
+      - 12 Werke
+      - 12 Publikationen
+    min_concepts: 3
+  note: "\"Rate this document\" as in the app's \"Ask about this document\" with the agent: the task names neither the thesis nor the rule documents, so the agent has to find the rules in the collection (list_documents, then check) and take the thesis from the document scope. Same three violations as pruefung-regeln."
 - id: unterlagen-miete-frist
   folder: unterlagen
   mode: answer

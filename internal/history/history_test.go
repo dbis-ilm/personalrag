@@ -22,7 +22,7 @@ func TestConversationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	c, err := h.Create(ctx, "c1", "Wie lange ist die Kündigungsfrist für meine Wohnung in der Schillerstraße, und gilt noch der Verzicht?", "vertraege")
+	c, err := h.Create(ctx, "c1", "Wie lange ist die Kündigungsfrist für meine Wohnung in der Schillerstraße, und gilt noch der Verzicht?", "vertraege", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestConversationLifecycle(t *testing.T) {
 		t.Fatalf("interrupted turn: %+v", turns[1])
 	}
 
-	h.Create(ctx, "c2", "Zweite", "")
+	h.Create(ctx, "c2", "Zweite", "", 0)
 	list, _ := h.List(ctx, 10)
 	if len(list) != 2 || list[0].ID != "c2" {
 		t.Fatalf("list order: %+v", list)
@@ -97,7 +97,7 @@ func TestRecentQuestions(t *testing.T) {
 		{"b", "Wie lange ist die Kündigungsfrist?"}, // asked again: moves to the front
 	} {
 		if !created[c.conv] {
-			if _, err := s.Create(ctx, c.conv, c.q, ""); err != nil {
+			if _, err := s.Create(ctx, c.conv, c.q, "", 0); err != nil {
 				t.Fatal(err)
 			}
 			created[c.conv] = true

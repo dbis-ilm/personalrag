@@ -5,7 +5,7 @@ import AgentSteps from '../components/AgentSteps'
 import Icon from '../components/Icon'
 import ShareMenu from '../components/ShareMenu'
 import { toast } from '../components/Toasts'
-import { errorText } from '../App'
+import { DocScope, errorText } from '../App'
 import { fmtNumber, note, t } from '../i18n'
 import { caretAllows, emptyHistory, navigate, remember } from '../questionHistory'
 import { isMac } from '../platform'
@@ -23,10 +23,10 @@ const narrow = () => window.matchMedia('(max-width: 1180px)').matches
 const DEMO_MODE = { search: 'demo.mode.search', answer: 'demo.mode.answer', agent: 'demo.mode.agent' } as const
 
 export default function AskView({
-  conversationId, onConversation, onChanged, scopeId, scopeName, searchOnly, agentModel, agentRemote, agentTextLocal, answerLocal, hasCollections, onAddFolder, onClearScope,
+  conversationId, onConversation, onChanged, scopeId, scopeName, searchOnly, agentModel, agentRemote, agentTextLocal, answerLocal, hasCollections, onAddFolder, onClearScope, docScope, onClearDocScope, onAskDocument,
 }: {
   conversationId: string
-  onConversation: (id: string, collectionId: string) => void
+  onConversation: (id: string, collectionId: string, doc?: DocScope | null) => void
   onChanged: () => void
   scopeId: string
   scopeName: string
@@ -38,6 +38,9 @@ export default function AskView({
   hasCollections: boolean
   onAddFolder: () => void
   onClearScope: () => void
+  docScope: DocScope | null // the conversation is about this one document
+  onClearDocScope: () => void
+  onAskDocument: (doc: DocScope) => void
 }) {
   const [mode, setMode] = useState<Mode>(searchOnly ? 'search' : 'answer')
   const [draft, setDraft] = useState('')
@@ -200,11 +203,11 @@ export default function AskView({
     setTurns((ts) => [...ts, placeholder])
     if (m === 'agent') {
       try {
-        const res = await AppService.Agent(conversationId, q, scopeId)
+        const res = docScope ? await AppService.AgentDocument(conversationId, q, docScope.id) : await AppService.Agent(conversationId, q, scopeId)
         setTurns((ts) => ts.map((t) => (t.id === placeholder.id ? { ...placeholder, id: res.turnId, searching: false, streaming: true, steps: [] } : t)))
         if (res.conversationId !== conversationId) {
           ownId.current = res.conversationId
-          onConversation(res.conversationId, scopeId)
+          onConversation(res.conversationId, scopeId, docScope)
         }
         onChanged()
       } catch (e) {
@@ -213,7 +216,7 @@ export default function AskView({
       return
     }
     try {
-      const res = await AppService.Search(conversationId, q, scopeId, m)
+      const res = docScope ? await AppService.SearchDocument(conversationId, q, docScope.id, m) : await AppService.Search(conversationId, q, scopeId, m)
       const found = res.sources ?? []
       const wantAnswer = m === 'answer' && found.length > 0
       const turn: TurnView = {
@@ -225,7 +228,7 @@ export default function AskView({
       setActive({ turn: index >= 0 ? index : turnsRef.current.length - 1, src: 0 })
       if (res.conversationId !== conversationId) {
         ownId.current = res.conversationId
-        onConversation(res.conversationId, scopeId)
+        onConversation(res.conversationId, scopeId, docScope)
       }
       onChanged()
       if (wantAnswer) await AppService.Ask(res.turnId)
@@ -293,7 +296,7 @@ export default function AskView({
     setConfirmDelete(false)
     try {
       await AppService.DeleteConversation(conversationId)
-      onConversation('', scopeId)
+      onConversation('', scopeId, null)
       onChanged()
     } catch (e) {
       toast(errorText(e), 'error')
@@ -314,9 +317,9 @@ export default function AskView({
       <main className="ask">
         <div className="ask-bar">
           <span className="scope-chip">
-            {scopeId ? t('ask.scopeIn', { name: scopeName }) : t('ask.scopeAll')}
-            {scopeId && (
-              <button type="button" aria-label={t('ask.clearScope')} onClick={onClearScope} className="chip-x">
+            {docScope ? t('ask.scopeDocument', { name: docScope.name }) : scopeId ? t('ask.scopeIn', { name: scopeName }) : t('ask.scopeAll')}
+            {(docScope ? !conversationId : scopeId) && (
+              <button type="button" aria-label={docScope ? t('ask.clearDocScope') : t('ask.clearScope')} onClick={docScope ? onClearDocScope : onClearScope} className="chip-x">
                 <Icon name="close" size={12} strokeWidth={2.4} />
               </button>
             )}
@@ -324,7 +327,7 @@ export default function AskView({
           <div style={{ flex: 1 }} />
           {conversationId && (
             <>
-              <button type="button" className="tool-btn" onClick={() => onConversation('', scopeId)} aria-label={t('app.newConversation')} title={`${t('app.newConversation')} (${MOD} N)`}>
+              <button type="button" className="tool-btn" onClick={() => onConversation('', scopeId, null)} aria-label={t('app.newConversation')} title={`${t('app.newConversation')} (${MOD} N)`}>
                 <Icon name="plus" size={16} strokeWidth={2} />
               </button>
               <button
@@ -516,6 +519,11 @@ export default function AskView({
                   <span className="preview-file">{current.file}</span>
                   <span className="muted preview-dir" title={current.dir}>{current.dir} · {sourceLocation(current)}</span>
                 </div>
+                {current.documentId > 0 && docScope?.id !== current.documentId && (
+                  <button type="button" className="tool-btn" aria-label={t('ask.askDocument')} title={t('ask.askDocument')} onClick={() => onAskDocument({ id: current.documentId, name: current.file })}>
+                    <Icon name="chat" size={15} />
+                  </button>
+                )}
                 <button type="button" className="tool-btn" aria-label={t('common.open')} title={t('common.open')} onClick={() => fileAction(AppService.OpenDocument, current.fullPath)}>
                   <Icon name="external" size={15} />
                 </button>

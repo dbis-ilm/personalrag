@@ -415,6 +415,18 @@ func (s *Store) hasVectorTable(ctx context.Context, tx *sql.Tx) bool {
 // Retrieve is a k-nearest-neighbour search over chunk embeddings, optionally
 // limited to one collection (empty = all).
 func (s *Store) Retrieve(ctx context.Context, query string, k int, collectionID string) ([]Hit, error) {
+	return s.retrieve(ctx, query, k, collectionID, 0)
+}
+
+// RetrieveDocument is Retrieve limited to the chunks of one document. The
+// index has no document column in the vector table, so the distance is
+// computed for the document's chunks only: a nearest-neighbour search over
+// everything would first take its k hits from other documents.
+func (s *Store) RetrieveDocument(ctx context.Context, query string, k int, documentID int64) ([]Hit, error) {
+	return s.retrieve(ctx, query, k, "", documentID)
+}
+
+func (s *Store) retrieve(ctx context.Context, query string, k int, collectionID string, documentID int64) ([]Hit, error) {
 	if s.emb == nil {
 		return nil, errors.New("store has no embedder")
 	}
@@ -425,9 +437,14 @@ func (s *Store) Retrieve(ctx context.Context, query string, k int, collectionID 
 	if len(resp.Embeddings) != 1 {
 		return nil, errors.New("embed query: no embedding returned")
 	}
+	vec := float32Blob(resp.Embeddings[0].Embedding)
 	knn := `SELECT rowid, distance FROM chunks_vec WHERE embedding MATCH ? AND k = ?`
-	args := []any{float32Blob(resp.Embeddings[0].Embedding), k}
-	if collectionID != "" {
+	args := []any{vec, k}
+	if documentID != 0 {
+		knn = `SELECT rowid, vec_distance_cosine(embedding, ?) AS distance FROM chunks_vec
+			WHERE rowid IN (SELECT id FROM chunks WHERE document_id = ?) ORDER BY distance LIMIT ?`
+		args = []any{vec, documentID, k}
+	} else if collectionID != "" {
 		knn += ` AND collection_id = ?`
 		args = append(args, collectionID)
 	}
@@ -441,6 +458,15 @@ func (s *Store) Retrieve(ctx context.Context, query string, k int, collectionID 
 // KeywordSearch runs an FTS5 query built from the question's keywords
 // (prefix matches, OR-combined, ranked by BM25).
 func (s *Store) KeywordSearch(ctx context.Context, query string, k int, collectionID string, stopWords map[string]bool) ([]Hit, error) {
+	return s.keywordSearch(ctx, query, k, collectionID, 0, stopWords)
+}
+
+// KeywordSearchDocument is KeywordSearch limited to one document.
+func (s *Store) KeywordSearchDocument(ctx context.Context, query string, k int, documentID int64, stopWords map[string]bool) ([]Hit, error) {
+	return s.keywordSearch(ctx, query, k, "", documentID, stopWords)
+}
+
+func (s *Store) keywordSearch(ctx context.Context, query string, k int, collectionID string, documentID int64, stopWords map[string]bool) ([]Hit, error) {
 	match := FTSQuery(query, stopWords)
 	if match == "" {
 		return nil, nil
@@ -452,6 +478,10 @@ func (s *Store) KeywordSearch(ctx context.Context, query string, k int, collecti
 	if collectionID != "" {
 		q += ` AND d.collection_id = ?`
 		args = append(args, collectionID)
+	}
+	if documentID != 0 {
+		q += ` AND c.document_id = ?`
+		args = append(args, documentID)
 	}
 	q += ` ORDER BY bm25(chunks_fts) LIMIT ?`
 	args = append(args, k)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -45,6 +46,16 @@ type AgentStart struct {
 // the answer as answer:chunk and answer:done, like an ordinary answer. The
 // task runs in the background; StopAgent ends it.
 func (s *AppService) Agent(conversationID, task, collectionID string) (AgentStart, error) {
+	return s.agent(conversationID, task, collectionID, 0)
+}
+
+// AgentDocument is Agent for a task about one document ("rate this document
+// against the rules"). A follow-up in the same conversation stays with it.
+func (s *AppService) AgentDocument(conversationID, task string, documentID int64) (AgentStart, error) {
+	return s.agent(conversationID, task, "", documentID)
+}
+
+func (s *AppService) agent(conversationID, task, collectionID string, documentID int64) (AgentStart, error) {
 	task = strings.TrimSpace(task)
 	if task == "" {
 		return AgentStart{}, i18n.Errorf("search.empty")
@@ -59,12 +70,25 @@ func (s *AppService) Agent(conversationID, task, collectionID string) (AgentStar
 
 	var earlier []history.Turn
 	if conversationID == "" {
+		if documentID != 0 {
+			d, err := c.st.DocumentByID(s.appCtx, documentID)
+			if err != nil {
+				return AgentStart{}, i18n.Errorf("search.unknownDocument")
+			}
+			collectionID = d.CollectionID
+		}
 		conversationID = askyourdocs.NewRandomHexID(8)
-		if _, err := c.hist.Create(s.appCtx, conversationID, task, collectionID); err != nil {
+		if _, err := c.hist.Create(s.appCtx, conversationID, task, collectionID, documentID); err != nil {
 			return AgentStart{}, err
 		}
-	} else if _, earlier, err = c.hist.Get(s.appCtx, conversationID); err != nil {
-		return AgentStart{}, err
+	} else {
+		var conv history.Conversation
+		if conv, earlier, err = c.hist.Get(s.appCtx, conversationID); err != nil {
+			return AgentStart{}, err
+		}
+		if conv.DocumentID != 0 {
+			documentID, collectionID = conv.DocumentID, conv.CollectionID
+		}
 	}
 	turnID, err := c.hist.AddTurn(s.appCtx, history.Turn{ConversationID: conversationID, Question: task, Mode: "agent", Sources: []byte("[]")})
 	if err != nil {
@@ -79,7 +103,13 @@ func (s *AppService) Agent(conversationID, task, collectionID string) (AgentStar
 	s.agentRuns[turnID] = cancel
 	s.mu.Unlock()
 
-	prompt := agentPrompt(task, collectionID, s.collectionName(collectionID), c.st.CollectionInstructions(s.appCtx, collectionID), earlier, c.agent.textLocal)
+	document := ""
+	if documentID != 0 {
+		if d, err := c.st.DocumentByID(s.appCtx, documentID); err == nil {
+			document = fmt.Sprintf("%s (document_id %d)", filepath.Base(d.Path), d.ID)
+		}
+	}
+	prompt := agentPrompt(task, collectionID, s.collectionName(collectionID), document, c.st.CollectionInstructions(s.appCtx, collectionID), earlier, c.agent.textLocal)
 	go s.runAgent(runCtx, cancel, c, turnID, prompt)
 	return AgentStart{ConversationID: conversationID, TurnID: turnID}, nil
 }
@@ -130,7 +160,7 @@ func (s *AppService) StopAgent(turnID int64) {
 
 // agentPrompt gives the task its context: the collection to stay in and
 // the last turns of the conversation, so follow-ups ("as a table") work.
-func agentPrompt(task, collectionID, collectionName, instructions string, earlier []history.Turn, textLocal bool) string {
+func agentPrompt(task, collectionID, collectionName, document, instructions string, earlier []history.Turn, textLocal bool) string {
 	var b strings.Builder
 	if textLocal {
 		b.WriteString("Document text stays on the user's computer: there is no read_document, and search_documents tells where passages are but not their text. Read documents only through extract (with pages where you know them).\n\n")
@@ -151,6 +181,9 @@ func agentPrompt(task, collectionID, collectionName, instructions string, earlie
 		if text != "" {
 			fmt.Fprintf(&b, "The user's notes for this collection (style, terms, background; your rules take precedence):\n<notes>\n%s\n</notes>\n\n", text)
 		}
+	}
+	if document != "" {
+		fmt.Fprintf(&b, "The task is about the document %s. \"This document\" means it: pass its document_id to the tools, and take rules, guidelines or reference documents from the collection.\n\n", document)
 	}
 	b.WriteString("Task: ")
 	b.WriteString(task)

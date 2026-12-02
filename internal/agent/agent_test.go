@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,8 +17,10 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/dbis-ilm/askyourdocs"
 	"github.com/dbis-ilm/personalrag/internal/indexer"
 	"github.com/dbis-ilm/personalrag/internal/ocr"
+
 	"github.com/dbis-ilm/personalrag/internal/rag"
 	"github.com/dbis-ilm/personalrag/internal/store"
 	"github.com/dbis-ilm/personalrag/internal/testutil"
@@ -30,7 +33,7 @@ import (
 var modelCalls atomic.Int64
 
 func fakeModel(g *genkit.Genkit) ai.Model {
-	return genkit.DefineModel(g, "test/extract", &ai.ModelOptions{Supports: &ai.ModelSupports{Multiturn: true, SystemRole: true}}, func(ctx context.Context, req *ai.ModelRequest, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+	return genkit.DefineModel(g, "test/extract", &ai.ModelOptions{Supports: &ai.ModelSupports{Multiturn: true, SystemRole: true}}, func(ctx context.Context, req *ai.ModelRequest, cb ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		modelCalls.Add(1)
 		var prompt strings.Builder
 		for _, m := range req.Messages {
@@ -40,6 +43,11 @@ func fakeModel(g *genkit.Genkit) ai.Model {
 		for _, line := range strings.Split(prompt.String(), "\n") {
 			if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Anwesend:"); ok {
 				answer = strings.TrimSpace(rest)
+			}
+		}
+		if cb != nil { // like a real model, which streams an answer
+			if err := cb(ctx, &ai.ModelResponseChunk{Content: []*ai.Part{ai.NewTextPart(answer)}}); err != nil {
+				return nil, err
 			}
 		}
 		return &ai.ModelResponse{Message: ai.NewModelTextMessage(answer)}, nil
@@ -482,5 +490,70 @@ func TestGenerate(t *testing.T) {
 	out, _, err := local.generate(context.Background(), GenerateIn{DocumentID: id, Task: task, Pages: "1"})
 	if err != nil || !out.Found {
 		t.Fatalf("generate with text kept local: %+v, %v", out, err)
+	}
+}
+
+// query_document reads a short document whole (cached, own namespace, shared
+// collections only) and answers a long one from its passages, limited to the
+// document and to pages.
+func TestQueryDocument(t *testing.T) {
+	var long strings.Builder
+	long.WriteString("# Lange Sitzung\n\n")
+	for i := 0; long.Len() < 2*rag.ContextBudget; i++ {
+		fmt.Fprintf(&long, "Absatz %d: Der Ausschuss beriet über Haushaltsposten und Raumplanung im Detail.\n\n", i)
+		if i == 40 {
+			long.WriteString("Anwesend: Zed Lang\n\n")
+		}
+	}
+	f := setupWith(t, map[string][]byte{"lang.md": []byte(long.String())})
+	q := "Wer war anwesend?"
+
+	var short QueryDocumentOut
+	before := modelCalls.Load()
+	if msg := f.call(t, "query_document", map[string]any{"document_id": f.ids["sitzung-1.md"], "question": q}, &short); msg != "" {
+		t.Fatal(msg)
+	}
+	if !short.Whole || short.Answer != "Anna Berg, Carl Dorn" || len(short.Sources) != 0 || modelCalls.Load() != before+1 {
+		t.Fatalf("short document: %+v", short)
+	}
+	var again QueryDocumentOut
+	f.call(t, "query_document", map[string]any{"document_id": f.ids["sitzung-1.md"], "question": q}, &again)
+	if modelCalls.Load() != before+1 || again.Answer != short.Answer {
+		t.Fatal("repeated query_document did not come from the cache")
+	}
+	var ext ExtractOut
+	f.call(t, "extract", map[string]any{"document_id": f.ids["sitzung-1.md"], "instruction": q}, &ext)
+	if modelCalls.Load() != before+2 {
+		t.Fatal("extract shared query_document's cache")
+	}
+
+	if msg := f.call(t, "query_document", map[string]any{"document_id": f.ids["sitzung-1.md"], "question": " "}, nil); !strings.Contains(msg, "empty question") {
+		t.Fatalf("empty question: %q", msg)
+	}
+	if msg := f.call(t, "query_document", map[string]any{"document_id": f.ids["geheim.md"], "question": q}, nil); msg == "" {
+		t.Fatal("document of a collection that is not shared accepted")
+	}
+
+	var passages QueryDocumentOut
+	if msg := f.call(t, "query_document", map[string]any{"document_id": f.ids["lang.md"], "question": q}, &passages); msg != "" {
+		t.Fatal(msg)
+	}
+	if passages.Whole || len(passages.Sources) == 0 || !strings.Contains(passages.Answer, "Zed Lang") || passages.Document.ID != f.ids["lang.md"] {
+		t.Fatalf("long document: %+v", passages)
+	}
+	// A format without pages ignores the selection, as documentText says.
+	var unpaged QueryDocumentOut
+	f.call(t, "query_document", map[string]any{"document_id": f.ids["lang.md"], "question": q, "pages": "2"}, &unpaged)
+	if len(unpaged.Sources) == 0 || !strings.Contains(unpaged.Note, "no pages") {
+		t.Fatalf("pages on a format without pages: %+v", unpaged)
+	}
+}
+
+func TestHitInPages(t *testing.T) {
+	sel, _ := askyourdocs.ParsePages("3-4")
+	for pages, want := range map[string]bool{"3": true, "4": true, "2-3": true, "4-6": true, "1-2": false, "5": false, "": false, "x": false} {
+		if got := hitInPages(pages, sel); got != want {
+			t.Errorf("hitInPages(%q) = %v, want %v", pages, got, want)
+		}
 	}
 }

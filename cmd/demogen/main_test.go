@@ -310,3 +310,20 @@ func TestTablesExtract(t *testing.T) {
 		t.Errorf("biggest cost centre %s", biggestCostCentre())
 	}
 }
+
+// A case limited to one document is no example question for the collection.
+func TestDocumentCasesAreBenchmarkOnly(t *testing.T) {
+	n := 0
+	for _, c := range buildCases(buildSessions(), buildOffers()).Cases {
+		if c.Document == "" {
+			continue
+		}
+		n++
+		if !c.BenchmarkOnly {
+			t.Errorf("%s: a case with a document must be benchmark_only", c.ID)
+		}
+	}
+	if n == 0 {
+		t.Error("no case with a document")
+	}
+}

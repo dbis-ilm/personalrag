@@ -23,6 +23,7 @@ type Conversation struct {
 	ID           string
 	Title        string
 	CollectionID string
+	DocumentID   int64 // 0 = the conversation is about the collection, else about this one document
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -60,6 +61,9 @@ var historySteps = []migrate.Step{
 			done INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
 		`CREATE INDEX IF NOT EXISTS turns_conversation ON turns(conversation_id, id)`,
 	)},
+	{Version: 2, Name: "conversations about one document", Up: migrate.Exec(
+		`ALTER TABLE conversations ADD COLUMN document_id INTEGER NOT NULL DEFAULT 0`,
+	)},
 }
 
 // New migrates the conversation tables in db (the index database). Pass the
@@ -72,12 +76,13 @@ func New(db *sql.DB, backupPath string) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
-// Create starts a conversation titled after its first question.
-func (s *Store) Create(ctx context.Context, id, firstQuestion, collectionID string) (Conversation, error) {
+// Create starts a conversation titled after its first question. documentID
+// limits it to one document (0 = the whole collection or all collections).
+func (s *Store) Create(ctx context.Context, id, firstQuestion, collectionID string, documentID int64) (Conversation, error) {
 	now := time.Now()
-	c := Conversation{ID: id, Title: Title(firstQuestion), CollectionID: collectionID, CreatedAt: now, UpdatedAt: now}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO conversations(id, title, collection_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-		c.ID, c.Title, c.CollectionID, now.UnixMilli(), now.UnixMilli())
+	c := Conversation{ID: id, Title: Title(firstQuestion), CollectionID: collectionID, DocumentID: documentID, CreatedAt: now, UpdatedAt: now}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO conversations(id, title, collection_id, document_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		c.ID, c.Title, c.CollectionID, c.DocumentID, now.UnixMilli(), now.UnixMilli())
 	return c, err
 }
 
@@ -95,7 +100,7 @@ func Title(q string) string {
 }
 
 func (s *Store) List(ctx context.Context, limit int) ([]Conversation, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, title, collection_id, created_at, updated_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, title, collection_id, document_id, created_at, updated_at
 		FROM conversations ORDER BY updated_at DESC, rowid DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
@@ -105,7 +110,7 @@ func (s *Store) List(ctx context.Context, limit int) ([]Conversation, error) {
 	for rows.Next() {
 		var c Conversation
 		var created, updated int64
-		if err := rows.Scan(&c.ID, &c.Title, &c.CollectionID, &created, &updated); err != nil {
+		if err := rows.Scan(&c.ID, &c.Title, &c.CollectionID, &c.DocumentID, &created, &updated); err != nil {
 			return nil, err
 		}
 		c.CreatedAt, c.UpdatedAt = time.UnixMilli(created), time.UnixMilli(updated)
@@ -117,8 +122,8 @@ func (s *Store) List(ctx context.Context, limit int) ([]Conversation, error) {
 func (s *Store) Get(ctx context.Context, id string) (Conversation, []Turn, error) {
 	var c Conversation
 	var created, updated int64
-	err := s.db.QueryRowContext(ctx, `SELECT id, title, collection_id, created_at, updated_at FROM conversations WHERE id = ?`, id).
-		Scan(&c.ID, &c.Title, &c.CollectionID, &created, &updated)
+	err := s.db.QueryRowContext(ctx, `SELECT id, title, collection_id, document_id, created_at, updated_at FROM conversations WHERE id = ?`, id).
+		Scan(&c.ID, &c.Title, &c.CollectionID, &c.DocumentID, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, nil, ErrNotFound
 	}

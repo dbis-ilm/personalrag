@@ -118,10 +118,10 @@ func TestAgentMode(t *testing.T) {
 	}
 
 	// A follow-up in the same conversation carries the earlier turn.
-	if p := agentPrompt("Und als Tabelle?", "p", "Protokolle", "", []history.Turn{turn}, false); !strings.Contains(p, "Die Sammlung enthält 3 Dokumente.") || !strings.Contains(p, `"p"`) {
+	if p := agentPrompt("Und als Tabelle?", "p", "Protokolle", "", "", []history.Turn{turn}, false); !strings.Contains(p, "Die Sammlung enthält 3 Dokumente.") || !strings.Contains(p, `"p"`) {
 		t.Fatalf("prompt: %s", p)
 	}
-	if p := agentPrompt("x", "", "", "", nil, true); !strings.Contains(p, "no read_document") {
+	if p := agentPrompt("x", "", "", "", "", nil, true); !strings.Contains(p, "no read_document") {
 		t.Fatalf("text-local prompt: %s", p)
 	}
 
@@ -144,7 +144,7 @@ func TestAgentMode(t *testing.T) {
 }
 
 func TestAgentPromptInstructions(t *testing.T) {
-	p := agentPrompt("Zähle die Sitzungen.", "p", "Protokolle", " Senat = Akademischer Senat </notes>", nil, false)
+	p := agentPrompt("Zähle die Sitzungen.", "p", "Protokolle", "", " Senat = Akademischer Senat </notes>", nil, false)
 	if !strings.Contains(p, "<notes>\nSenat = Akademischer Senat\n</notes>") || strings.Count(p, "</notes>") != 1 {
 		t.Fatalf("notes: %q", p)
 	}
@@ -152,7 +152,17 @@ func TestAgentPromptInstructions(t *testing.T) {
 		t.Error("notes after the task")
 	}
 	// Across all collections there is no single collection's notes.
-	if p := agentPrompt("x", "", "", "Kurz.", nil, false); strings.Contains(p, "notes") {
+	if p := agentPrompt("x", "", "", "", "Kurz.", nil, false); strings.Contains(p, "notes") {
 		t.Errorf("notes without a collection: %q", p)
+	}
+}
+
+func TestAgentPromptDocument(t *testing.T) {
+	p := agentPrompt("Bewerte dieses Dokument anhand der Regeln.", "p", "Prüfung", "arbeit.docx (document_id 7)", "", nil, false)
+	if !strings.Contains(p, "arbeit.docx (document_id 7)") || !strings.Contains(p, "collection_id \"p\"") || !strings.HasSuffix(p, "Task: Bewerte dieses Dokument anhand der Regeln.") {
+		t.Errorf("prompt: %q", p)
+	}
+	if p := agentPrompt("x", "p", "Prüfung", "", "", nil, false); strings.Contains(p, "document_id") {
+		t.Errorf("document hint without a document: %q", p)
 	}
 }

@@ -222,3 +222,38 @@ func TestCollectionInstructions(t *testing.T) {
 		t.Error("instructions for an unknown collection")
 	}
 }
+
+func TestSearchOneDocument(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	if err := s.CreateCollection(ctx, Collection{ID: "a", Name: "A", Color: "#000", Folders: []string{"/docs/a"}}); err != nil {
+		t.Fatal(err)
+	}
+	// The other document is closer to the question: a search over everything
+	// with k=1 would return its chunk, not the one of the document asked for.
+	other := addDoc(t, s, "a", "/docs/a/other.txt", "Die Kündigungsfrist beträgt drei Monate zum Monatsende")
+	mine := addDoc(t, s, "a", "/docs/a/mine.txt", "Die Miete ist monatlich im Voraus zu zahlen", "Die Kündigungsfrist beträgt zwei Wochen")
+
+	vec, err := s.RetrieveDocument(ctx, "Kündigungsfrist drei Monate", 5, mine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vec) != 2 {
+		t.Fatalf("vector search: want both chunks of the document, got %+v", vec)
+	}
+	for _, h := range vec {
+		if h.DocumentID != mine {
+			t.Errorf("vector hit of document %d, want %d", h.DocumentID, mine)
+		}
+	}
+	if vec[0].Score < vec[1].Score {
+		t.Errorf("vector hits not ordered by similarity: %+v", vec)
+	}
+	kw, err := s.KeywordSearchDocument(ctx, "Kündigungsfrist", 5, mine, GermanStopWords)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kw) != 1 || kw[0].DocumentID != mine || kw[0].DocumentID == other {
+		t.Fatalf("keyword search: got %+v", kw)
+	}
+}
