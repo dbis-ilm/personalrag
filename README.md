@@ -5,6 +5,8 @@
 
 PersonalRAG is a desktop app for macOS and Windows that answers questions about your own documents and shows where each answer comes from. It indexes local folders, keeps the index up to date, and answers with citations that open the exact passage. You can use it in three ways: **search** the documents, get a cited **answer**, or hand a bigger task to an **agent** (see [Three ways to ask](#three-ways-to-ask)). By default everything runs on your machine with [Ollama](https://ollama.com); your documents only leave it if you explicitly choose a model on another server.
 
+**How it differs from a general agent or chat UI.** Agents such as Claude Code or Gemini search your files anew in every session and send what they read to the cloud; chat interfaces such as Open WebUI work on documents you upload. PersonalRAG keeps a lasting index of your folders, updated as files change, reads difficult layouts, scans and spreadsheets well, and backs every answer with the page it comes from, all locally if you wish. It does not replace such agents: through its MCP server they can search the same index (see [Using PersonalRAG with agents](#using-personalrag-with-agents)).
+
 It is built with [Wails v3](https://v3.wails.io) (Go backend, React/TypeScript UI) on top of the [askyourdocs](https://github.com/dbis-ilm/askyourdocs) RAG library.
 
 > **Status: early development.** The app works on macOS (Apple Silicon) for daily use. It has been tested on Windows 10/11 (x64) desktops, and it builds and passes its tests on Windows and Ubuntu 24.04 in CI; it has not been tested on a Linux desktop yet, so Linux (Ubuntu with GNOME) is experimental. There are no signed releases yet; build it from source (see below).

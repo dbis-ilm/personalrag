@@ -22,7 +22,7 @@ import (
 )
 
 // version is set at release time with -ldflags "-X main.version=…".
-var version = "0.1.0-dev"
+var version = "0.2.0-dev"
 
 // commit is set by the build: -ldflags "-X main.commit=<short hash>".
 var commit = ""

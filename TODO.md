@@ -52,7 +52,7 @@ What would make the app useful day to day, in order of benefit.
 
 ## Releases
 
-- [ ] First release from the workflow (tag `v0.1.0`), then publish the draft.
+- [ ] Publish the draft of release `v0.2.0` after trying the packages on each system.
 - [ ] Sign and notarise the macOS app (Apple Developer ID); sign the Windows installer.
 - [ ] Update check, later automatic updates (Sparkle / WinSparkle) once the packages are signed.
 - [ ] Move GitHub Actions to versions running on Node.js 24 (checkout, setup-go, setup-node, artifacts).
