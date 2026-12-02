@@ -4,11 +4,11 @@ Open work on PersonalRAG, roughly by priority. Done items are removed; the histo
 
 ## Agent tools
 
-The in-app agent and the MCP server offer `list_collections`, `list_documents`, `read_document`, `search_documents`, `extract`, `generate`, `query_document` and `check` (the in-app agent also `calc`). `extract` runs the local answer model with a
+The in-app agent and the MCP server offer `list_collections`, `list_documents`, `read_document`, `search_documents`, `extract`, `generate` and `check` (the in-app agent also `calc`). `extract` runs the local answer model with a
 prompt that forbids inventing anything. Rules without a number or a required item are the part that is not covered well; the demo benchmark (`demo/cases.yaml`) shows it.
 
 - [ ] **`check`: rule search and more runs.** Qualitative rules are judged by the local model with a verified quote (`TestCheckBench` runs `check` directly on the demo thesis; one run each with gemma4:12b and glm-5.2 report no wrongly violated rule, but "Gliederung" and "Kurzfassung" often end as "cannot tell"). Left: take rules from a search (`reference_query` + `reference_collection_id`) instead of one document, repeated runs, and let the agent call `check` for every rule document (it called it once in `pruefung-regeln`).
-- [ ] `query_document` and "Ask about this document": run the new demo cases (`skript-2pl-seite-dokument`, `pruefung-quellen-dokument`, `pruefung-regeln-dokument`) with several models; so far only fake-model tests. Try the button in the running app (`wails3 build`): sources preview and Sources view. The UI asks in answer mode over the one document (retrieval, numbered sources); it does not use `query_document`'s whole-document path. For a long document: whether a map over all parts is needed for questions that span it.
+- [ ] Lower priority: `query_document(document_id, question, pages?)`, a discursive answer about one document with page references. The answer mode with a collection in scope covers most of it.
 - [ ] Later: stream long `generate` results (MCP progress notifications).
 - [ ] Store agent steps with the turn, so they survive a restart.
 - [ ] Make the agent count with `calc` reliably (it still counts in its head sometimes).
@@ -27,6 +27,7 @@ What would make the app useful day to day, in order of benefit.
 
 - [ ] **More file formats.** Today: PDF, Word (`.docx`), PowerPoint (`.pptx`), Excel and OpenDocument spreadsheets (`.xlsx`, `.ods`), OpenDocument text (`.odt`), Markdown, text, HTML. Missing above all: e-mail (`.eml`, `.msg`, mbox exports), CSV, images (photos of receipts, screenshots) through the existing OCR, OpenDocument presentations (`.odp`), old Office formats (`.doc`, `.xls`, `.ppt`) and RTF. Without them, documents have to be converted first.
 - [ ] Later: **quick question from anywhere.** A global shortcut opens a small question window (like Spotlight) with answer and sources; the app already runs in the tray.
+- [ ] **Ask one document.** "Ask about this document" in the sources view and the preview, limited to that document, with page references (the UI side of `query_document`).
 - [ ] **Reuse results.** Export agent tables (attendance counts, rule checks) as CSV or Excel; turn deadlines and dates found in contracts or minutes into a calendar file (`.ics`).
 - [ ] **An installable release** for other people: signed packages and an update check (see Releases); a prerequisite once others use the app.
 
