@@ -18,3 +18,6 @@ Thumbs.db
 # Test fixtures are databases on purpose
 !testdata/*.db
 /personalrag
+
+# macOS release packages (build/release-macos.sh)
+/dist-macos
