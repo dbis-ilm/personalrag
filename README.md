@@ -42,6 +42,8 @@ The question view has three modes, chosen with the switch in its header (in the 
 | **Strength** | Fast, nothing generated that could be wrong, works on modest hardware | One readable answer with sources | Counting, tables, comparing documents, rule checks, creating content over many documents |
 | **Limit** | You read and combine the passages yourself | Sees the best passages, not all documents: a question about *every* occurrence needs "Evaluate all further matches" | Slower, needs a stronger model, and can be wrong: check the steps. Numbers it has to count itself vary between runs |
 
+**One document.** "Ask about this document" (in the source panel and in the Sources view) starts a conversation about that one file, in Search only, Answer or Agent. The search is limited to the document; the conversation keeps it, so follow-ups and "Show more" stay with it. In Agent mode, "this document" is the one you asked about: the agent takes the rules from the rest of the collection, so "Rate this document against the rules in the collection" works.
+
 **Which one?**
 
 - You want to *find* something or read the text yourself: **Search only**.
@@ -169,6 +171,7 @@ Claude Code: `claude mcp add personalrag -- /Applications/PersonalRAG.app/Conten
 | `search_documents` | Hybrid search; returns the most relevant passages, not all matches |
 | `extract` | Applies an instruction to a document with *your* model (e.g. "list the names under Anwesend") and returns only the result. `pages` limits it to where the information is, `stop_after_match` ends at the first part with a match. Results are cached per document version, model and instruction |
 | `generate` | Creates content from a document with *your* model (exam questions, a summary, an explanation): grounded in the text, with page references, own additions marked "Ergänzung:". `pages` limits it to a chapter. Results are cached |
+| `query_document` | Answers a question about one document with *your* model, grounded in its text, with page references. A document that fits the model is read whole; a longer one is answered from its best passages, listed as sources. `pages` limits it to a chapter |
 | `check` | Checks a document against the rules of another (a thesis against examination regulations): your model lists the rules and finds the values in the document, the rule is then evaluated in code and reported per rule as met, violated or cannot tell, with reason and page. Rules about style, language or structure are judged by your model and count only with a quote that is in the document; anything else is reported as cannot tell. Results are cached |
 
 Parameters, results and the `calc` tool (Starlark scripts that call these tools) are described in [docs/agent-tools.md](docs/agent-tools.md). How models are measured on the demo collections, the use cases and the results per model are in [docs/benchmarking.md](docs/benchmarking.md).
@@ -189,7 +192,7 @@ Answer:       Question ──► (follow-up: rewrite as standalone) ──► ve
               ──► sources shown at once ──► rerank ──► streamed answer with [n] citations
 
 Agent:        Task ──► agent model plans ──► tool call ──► result ──► tool call ──► … ──► final answer
-              (list_documents, search_documents, read_document, extract, generate, check, calc;
+              (list_documents, search_documents, read_document, extract, generate, query_document, check, calc;
                each call is a step in the chat; extract, generate and check read with the answer model)
 ```
 

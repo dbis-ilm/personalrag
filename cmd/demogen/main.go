@@ -35,6 +35,10 @@ type Case struct {
 	ID     string `yaml:"id"`
 	Folder string `yaml:"folder"` // collection folder below demo/
 	Mode   string `yaml:"mode"`   // search | answer | agent
+	// Document limits the case to this file of the collection, as "Ask about
+	// this document" does in the app. Such a case is BenchmarkOnly: as an
+	// example question for the whole collection it would make no sense.
+	Document string `yaml:"document,omitempty"`
 	// TextLocal runs an agent case as with "document text stays on this
 	// computer": no read_document, search hits without text.
 	TextLocal bool `yaml:"text_local,omitempty"`

@@ -13,6 +13,9 @@ import { Key, fmtDateTime, relDay, setLang, t } from './i18n'
 
 export type View = 'ask' | 'sources' | 'agents' | 'settings'
 
+// DocScope is the one document a conversation is about ("ask about this document").
+export type DocScope = { id: number; name: string }
+
 const NAV: { id: View; label: Key; icon: string }[] = [
   { id: 'ask', label: 'nav.ask', icon: 'chat' },
   { id: 'sources', label: 'nav.sources', icon: 'folder' },
@@ -32,6 +35,7 @@ export default function App() {
   const [history, setHistory] = useState<ConversationSummary[]>([])
   const [conversationId, setConversationId] = useState('')
   const [scope, setScope] = useState<string>('')
+  const [docScope, setDocScope] = useState<DocScope | null>(null)
   const [progress, setProgress] = useState<IndexProgress | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
 
@@ -67,6 +71,7 @@ export default function App() {
       if ((isMac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault()
         setConversationId('')
+        setDocScope(null)
         setView('ask')
       }
     }
@@ -74,9 +79,24 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const openConversation = (id: string, collectionId: string) => {
+  const openConversation = (id: string, collectionId: string, doc: DocScope | null = null) => {
     setConversationId(id)
     setScope(collectionId)
+    setDocScope(doc)
+    setView('ask')
+  }
+
+  // A new conversation about one document, from the sources view or the preview.
+  const askDocument = (doc: DocScope) => {
+    setConversationId('')
+    setDocScope(doc)
+    setView('ask')
+  }
+
+  // Picking a collection ends a conversation about one document.
+  const pickScope = (id: string) => {
+    if (docScope) { setDocScope(null); setConversationId('') }
+    setScope(id)
     setView('ask')
   }
 
@@ -145,7 +165,7 @@ export default function App() {
             <button type="button" className="nav-item muted" onClick={addFolder}>{t('app.addFolderEllipsis')}</button>
           )}
           {collections.length > 0 && (
-            <button type="button" className={`nav-item${scope === '' ? ' is-active' : ''}`} aria-pressed={scope === ''} onClick={() => { setScope(''); setView('ask') }}>
+            <button type="button" className={`nav-item${scope === '' ? ' is-active' : ''}`} aria-pressed={scope === ''} onClick={() => pickScope('')}>
               <span className="swatch" style={{ background: 'var(--muted)', borderRadius: 4 }} />
               <span>{t('common.all')}</span>
             </button>
@@ -153,7 +173,7 @@ export default function App() {
           {collections.map((c) => (
             <button
               key={c.id} type="button" className={`nav-item${scope === c.id ? ' is-active' : ''}`} aria-pressed={scope === c.id}
-              onClick={() => { setScope(c.id); setView('ask') }} title={(c.folders ?? []).join('\n')}
+              onClick={() => pickScope(c.id)} title={(c.folders ?? []).join('\n')}
             >
               <span className="swatch" style={{ background: c.color }} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
@@ -175,7 +195,7 @@ export default function App() {
             <button
               key={h.id} type="button" className={`nav-item history-item${conversationId === h.id ? ' is-active' : ''}`}
               aria-current={conversationId === h.id ? 'true' : undefined} title={h.title}
-              onClick={() => openConversation(h.id, h.collectionId)}
+              onClick={() => openConversation(h.id, h.collectionId, h.documentId ? { id: h.documentId, name: h.documentName } : null)}
             >
               <span className="history-title">{h.title}</span>
               <span className="nav-count">{relDay(h.updatedAt)}</span>
@@ -213,10 +233,11 @@ export default function App() {
             scopeId={scope} scopeName={scopeName} searchOnly={status.searchOnly} agentModel={status.agent} agentRemote={status.agentRemote} agentTextLocal={status.agentTextLocal} answerLocal={!status.searchOnly && status.llmProvider !== 'GPUStack'}
             hasCollections={collections.length > 0} onAddFolder={addFolder}
             onClearScope={() => setScope('')}
+            docScope={docScope} onClearDocScope={() => setDocScope(null)} onAskDocument={askDocument}
             conversationId={conversationId} onConversation={openConversation} onChanged={reloadHistory}
           />
         )}
-        {view === 'sources' && <SourcesView onAddFolder={addFolder} />}
+        {view === 'sources' && <SourcesView onAddFolder={addFolder} onAskDocument={askDocument} />}
         {view === 'agents' && <AgentsView collections={collections} onChanged={reloadCollections} />}
         {view === 'settings' && (
           <SetupView mode="settings" status={status} onAddFolder={addFolder} collections={collections}

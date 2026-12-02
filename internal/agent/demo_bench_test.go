@@ -44,9 +44,12 @@ const (
 )
 
 type demoCase struct {
-	ID       string `yaml:"id"`
-	Folder   string `yaml:"folder"`
-	Mode     string `yaml:"mode"`
+	ID     string `yaml:"id"`
+	Folder string `yaml:"folder"`
+	Mode   string `yaml:"mode"`
+	// Document limits the case to this file of the collection ("Ask about
+	// this document").
+	Document string `yaml:"document"`
 	Question string `yaml:"question"`
 	// TextLocal runs an agent case with "document text stays on this computer".
 	TextLocal bool `yaml:"text_local"`
@@ -61,6 +64,22 @@ type demoCase struct {
 		Excludes     []string       `yaml:"excludes"`
 		MinQuestions int            `yaml:"min_questions"`
 	} `yaml:"expect"`
+}
+
+// documentID is the index id of a case's document.
+func documentID(t *testing.T, st *store.Store, c demoCase) int64 {
+	t.Helper()
+	docs, err := st.Documents(context.Background(), c.Folder, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range docs {
+		if filepath.Base(d.Path) == c.Document {
+			return d.ID
+		}
+	}
+	t.Fatalf("%s: document %s is not in the index of %s", c.ID, c.Document, c.Folder)
+	return 0
 }
 
 func loadDemoCases(t *testing.T) []demoCase {
@@ -110,6 +129,9 @@ func TestDemoCasesParse(t *testing.T) {
 			if !files[d] {
 				t.Errorf("%s: no %s in %s", c.ID, d, c.Folder)
 			}
+		}
+		if c.Document != "" && !files[c.Document] {
+			t.Errorf("%s: no %s in %s", c.ID, c.Document, c.Folder)
 		}
 		if c.Mode == "agent" && len(c.Expect.Counts) == 0 && len(c.Expect.Concepts) == 0 {
 			t.Errorf("%s: agent case without counts or concepts", c.ID)
@@ -372,6 +394,15 @@ func TestDemoBench(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// searchCase searches as the app does: the collection, or for a case with
+	// a document that one file.
+	searchCase := func(c demoCase) (rag.Search, error) {
+		if c.Document != "" {
+			return eng.SearchDocument(ctx, c.Question, documentID(t, st, c), maxShown)
+		}
+		return eng.SearchN(ctx, c.Question, c.Folder, maxShown)
+	}
+
 	var report strings.Builder
 	report.WriteString("| Fall | Modus | Modell | Ergebnis | Details | Dauer |\n|---|---|---|---|---|---|\n")
 	row := func(c demoCase, model string, o benchResult, took time.Duration) {
@@ -389,7 +420,7 @@ func TestDemoBench(t *testing.T) {
 		case "search":
 			began := time.Now()
 			o := benchResult{ok: true}
-			res, err := eng.SearchN(ctx, c.Question, c.Folder, maxShown)
+			res, err := searchCase(c)
 			if err != nil {
 				o.fail("Fehler: %v", err)
 			} else {
@@ -408,7 +439,7 @@ func TestDemoBench(t *testing.T) {
 		case "answer":
 			began := time.Now()
 			o := benchResult{ok: true}
-			res, err := eng.SearchN(ctx, c.Question, c.Folder, maxShown)
+			res, err := searchCase(c)
 			if err != nil {
 				o.fail("Fehler: %v", err)
 				row(c, answerSpec, o, time.Since(began))
@@ -477,7 +508,12 @@ func TestDemoBench(t *testing.T) {
 					t.Logf("  [%s] %s %s → %s %s (%s)", spec, s.Tool, s.Input, s.Summary, s.Error, s.Took.Round(time.Millisecond))
 				})
 				runCtx, cancel := context.WithTimeout(runCtx, 30*time.Minute)
-				prompt := fmt.Sprintf("Work only with the collection %q (collection_id %q).\n\nTask: %s", c.Folder, c.Folder, c.Question)
+				prompt := fmt.Sprintf("Work only with the collection %q (collection_id %q).\n\n", c.Folder, c.Folder)
+				if c.Document != "" {
+					// As the app's agentPrompt for "Ask about this document".
+					prompt += fmt.Sprintf("The task is about the document %s (document_id %d). \"This document\" means it: pass its document_id to the tools, and take rules, guidelines or reference documents from the collection.\n\n", c.Document, documentID(t, st, c))
+				}
+				prompt += "Task: " + c.Question
 				cfg := askyourdocs.GenerateConfig(spec, askyourdocs.GenerateOptions{NumCtx: 32768, KeepAlive: "30m"})
 				began := time.Now()
 				answer, err := Run(runCtx, g2, agentModel, cfg, tools, prompt, agentTurn)

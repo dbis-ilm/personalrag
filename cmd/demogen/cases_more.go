@@ -71,6 +71,31 @@ func moreCases() []Case {
 			Note: "Chapter 3 (locks, serializability) against chapter 6 (distributed commit with a coordinator); an answer must keep the two apart.",
 		},
 		{
+			ID: "skript-2pl-seite-dokument", Folder: "skript", Mode: "answer", Document: scriptFile, BenchmarkOnly: true,
+			Question: "Auf welcher Seite wird das Zwei-Phasen-Sperrprotokoll (Two-Phase Locking) erklärt?",
+			Expect:   Expect{Documents: []string{scriptFile}, MinConcepts: 1, Concepts: pageGroups("3.3")},
+			Note:     "\"Ask about this document\": the same question as skript-2pl-seite, searched in the one file only. Two-phase commit (chapter 6) is a different protocol.",
+		},
+		{
+			ID: "pruefung-quellen-dokument", Folder: "pruefung", Mode: "answer", Document: guideFile, BenchmarkOnly: true,
+			Question: "Wie viele Quellen verlangt dieses Dokument mindestens?",
+			Expect:   Expect{Documents: []string{guideFile}, Contains: []string{"20"}},
+			Note:     "\"Ask about this document\": \"this document\" is the guide for theses, so the question names no topic of its own; the search is limited to that file.",
+		},
+		{
+			ID: "pruefung-regeln-dokument", Folder: "pruefung", Mode: "agent", Document: thesisFile, BenchmarkOnly: true,
+			Question: "Bewerte dieses Dokument anhand der Regeln aus der Sammlung. Nenne für jede Regel, ob sie eingehalten ist, mit Begründung.",
+			Expect: Expect{
+				Concepts: [][]string{
+					{fmt.Sprint(thesisTextPages), fmt.Sprint(thesisBodyPages)},
+					{"Eigenständigkeitserklärung", "Selbstständigkeitserklärung", "Selbständigkeitserklärung", "eidesstattliche Erklärung"},
+					{fmt.Sprintf("%d Quellen", thesisSources), fmt.Sprintf("%d Einträge", thesisSources), fmt.Sprintf("%d Literatur", thesisSources), "zwölf", fmt.Sprintf("nur %d", thesisSources), fmt.Sprintf("%d Titel", thesisSources), fmt.Sprintf("%d Referenzen", thesisSources), fmt.Sprintf("%d Werke", thesisSources), fmt.Sprintf("%d Publikationen", thesisSources)},
+				},
+				MinConcepts: 3,
+			},
+			Note: "\"Rate this document\" as in the app's \"Ask about this document\" with the agent: the task names neither the thesis nor the rule documents, so the agent has to find the rules in the collection (list_documents, then check) and take the thesis from the document scope. Same three violations as pruefung-regeln.",
+		},
+		{
 			ID: "unterlagen-miete-frist", Folder: "unterlagen", Mode: "answer", BenchmarkOnly: true,
 			Question: "Welche Kündigungsfrist gilt für meine Wohnung?",
 			Expect:   Expect{Documents: []string{rentFile}, MinConcepts: 1, Concepts: [][]string{{"drei Monate", "3 Monate"}}},

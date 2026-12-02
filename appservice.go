@@ -104,6 +104,9 @@ type ConversationSummary struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
 	CollectionID string `json:"collectionId"`
+	// DocumentID and DocumentName: the conversation is about this one document.
+	DocumentID   int64  `json:"documentId"`
+	DocumentName string `json:"documentName"`
 	UpdatedAt    int64  `json:"updatedAt"` // unix milliseconds
 }
 
@@ -126,24 +129,27 @@ type ConversationDetail struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
 	CollectionID string `json:"collectionId"`
+	DocumentID   int64  `json:"documentId"`
+	DocumentName string `json:"documentName"`
 	Turns        []Turn `json:"turns"`
 }
 
 // Source is one retrieved passage, with enough context for the preview.
 type Source struct {
-	N         int     `json:"n"`
-	ChunkID   int64   `json:"chunkId"`
-	File      string  `json:"file"`
-	Dir       string  `json:"dir"`
-	FullPath  string  `json:"fullPath"`
-	Location  string  `json:"location"` // section, or the format; without the page
-	Pages     string  `json:"pages"`    // "3" or "3-4"; empty when the format has no pages
-	Section   string  `json:"section"`
-	Score     float64 `json:"score"` // 0–1, relative to the best hit
-	Short     string  `json:"short"`
-	Before    string  `json:"before"`
-	Highlight string  `json:"highlight"`
-	After     string  `json:"after"`
+	N          int     `json:"n"`
+	ChunkID    int64   `json:"chunkId"`
+	DocumentID int64   `json:"documentId"` // 0 in turns stored before the field existed
+	File       string  `json:"file"`
+	Dir        string  `json:"dir"`
+	FullPath   string  `json:"fullPath"`
+	Location   string  `json:"location"` // section, or the format; without the page
+	Pages      string  `json:"pages"`    // "3" or "3-4"; empty when the format has no pages
+	Section    string  `json:"section"`
+	Score      float64 `json:"score"` // 0–1, relative to the best hit
+	Short      string  `json:"short"`
+	Before     string  `json:"before"`
+	Highlight  string  `json:"highlight"`
+	After      string  `json:"after"`
 }
 
 type SearchResult struct {
@@ -206,6 +212,7 @@ type Folder struct {
 }
 
 type Document struct {
+	ID         int64  `json:"id"`
 	Name       string `json:"name"`
 	Dir        string `json:"dir"`
 	FullPath   string `json:"fullPath"`
@@ -894,7 +901,7 @@ func (s *AppService) Documents(status string) ([]Document, error) {
 	out := make([]Document, 0, len(docs))
 	for _, d := range docs {
 		out = append(out, Document{
-			Name: filepath.Base(d.Path), Dir: displayPath(filepath.Dir(d.Path)), FullPath: d.Path,
+			ID: d.ID, Name: filepath.Base(d.Path), Dir: displayPath(filepath.Dir(d.Path)), FullPath: d.Path,
 			Collection: names[d.CollectionID], Format: d.Format, ModTime: d.ModTime * 1000,
 			Status: d.Status, Note: noteCode(d.Note), Chunks: d.Chunks,
 		})
@@ -1051,6 +1058,17 @@ func toProgress(p indexer.Progress) IndexProgress {
 // follow-up and is rewritten into a standalone question for retrieval.
 // mode is "answer" (then call Ask with the turn ID) or "search".
 func (s *AppService) Search(conversationID, question, collectionID, mode string) (SearchResult, error) {
+	return s.search(conversationID, question, collectionID, 0, mode)
+}
+
+// SearchDocument is Search limited to one document ("ask about this
+// document"). The conversation remembers the document: its follow-ups and
+// "show more" stay with it, whatever collection the caller names.
+func (s *AppService) SearchDocument(conversationID, question string, documentID int64, mode string) (SearchResult, error) {
+	return s.search(conversationID, question, "", documentID, mode)
+}
+
+func (s *AppService) search(conversationID, question, collectionID string, documentID int64, mode string) (SearchResult, error) {
 	question = strings.TrimSpace(question)
 	if question == "" {
 		return SearchResult{Sources: []Source{}}, i18n.Errorf("search.empty")
@@ -1066,14 +1084,24 @@ func (s *AppService) Search(conversationID, question, collectionID, mode string)
 
 	standalone := question
 	if conversationID == "" {
+		if documentID != 0 {
+			d, err := c.st.DocumentByID(s.appCtx, documentID)
+			if err != nil {
+				return SearchResult{}, i18n.Errorf("search.unknownDocument")
+			}
+			collectionID = d.CollectionID
+		}
 		conversationID = askyourdocs.NewRandomHexID(8)
-		if _, err := c.hist.Create(s.appCtx, conversationID, question, collectionID); err != nil {
+		if _, err := c.hist.Create(s.appCtx, conversationID, question, collectionID, documentID); err != nil {
 			return SearchResult{}, err
 		}
 	} else {
-		_, turns, err := c.hist.Get(s.appCtx, conversationID)
+		conv, turns, err := c.hist.Get(s.appCtx, conversationID)
 		if err != nil {
 			return SearchResult{}, err
+		}
+		if conv.DocumentID != 0 {
+			documentID, collectionID = conv.DocumentID, conv.CollectionID
 		}
 		qa := make([]askyourdocs.QATurn, 0, len(turns))
 		for _, t := range turns {
@@ -1082,7 +1110,7 @@ func (s *AppService) Search(conversationID, question, collectionID, mode string)
 		standalone = c.eng.Condense(s.appCtx, question, qa)
 	}
 
-	res, err := c.eng.Search(s.appCtx, standalone, collectionID)
+	res, err := searchIn(s.appCtx, c, standalone, collectionID, documentID, rag.MaxSources)
 	if err != nil {
 		return SearchResult{}, err
 	}
@@ -1123,6 +1151,28 @@ func (s *AppService) Search(conversationID, question, collectionID, mode string)
 	}
 	s.mu.Unlock()
 	return out, nil
+}
+
+// searchIn runs the search of a turn: over one document when the
+// conversation is about one, else over the collection (empty = all).
+func searchIn(ctx context.Context, c *core, question, collectionID string, documentID int64, n int) (rag.Search, error) {
+	if documentID != 0 {
+		return c.eng.SearchDocument(ctx, question, documentID, n)
+	}
+	return c.eng.SearchN(ctx, question, collectionID, n)
+}
+
+// documentName is the file name of an indexed document, "" for 0 or one that
+// has left the index.
+func documentName(ctx context.Context, c *core, id int64) string {
+	if id == 0 {
+		return ""
+	}
+	d, err := c.st.DocumentByID(ctx, id)
+	if err != nil {
+		return ""
+	}
+	return filepath.Base(d.Path)
 }
 
 // mayHaveMore guesses for a stored turn whether "show more" could
@@ -1180,7 +1230,7 @@ func (s *AppService) nextPage(c *core, turnID int64) (page, error) {
 		return out, nil
 	}
 	want := min(len(shown)+morePage, maxShown)
-	res, err := c.eng.SearchN(s.appCtx, out.question, conv.CollectionID, want)
+	res, err := searchIn(s.appCtx, c, out.question, conv.CollectionID, conv.DocumentID, want)
 	if err != nil {
 		return page{}, err
 	}
@@ -1372,7 +1422,7 @@ func (s *AppService) Conversations() ([]ConversationSummary, error) {
 	}
 	out := make([]ConversationSummary, len(list))
 	for i, cv := range list {
-		out[i] = ConversationSummary{ID: cv.ID, Title: cv.Title, CollectionID: cv.CollectionID, UpdatedAt: cv.UpdatedAt.UnixMilli()}
+		out[i] = ConversationSummary{ID: cv.ID, Title: cv.Title, CollectionID: cv.CollectionID, DocumentID: cv.DocumentID, DocumentName: documentName(s.appCtx, c, cv.DocumentID), UpdatedAt: cv.UpdatedAt.UnixMilli()}
 	}
 	return out, nil
 }
@@ -1387,7 +1437,7 @@ func (s *AppService) Conversation(id string) (ConversationDetail, error) {
 	if err != nil {
 		return ConversationDetail{}, err
 	}
-	out := ConversationDetail{ID: cv.ID, Title: cv.Title, CollectionID: cv.CollectionID, Turns: make([]Turn, 0, len(turns))}
+	out := ConversationDetail{ID: cv.ID, Title: cv.Title, CollectionID: cv.CollectionID, DocumentID: cv.DocumentID, DocumentName: documentName(s.appCtx, c, cv.DocumentID), Turns: make([]Turn, 0, len(turns))}
 	for _, t := range turns {
 		var src []Source
 		if err := json.Unmarshal(t.Sources, &src); err != nil || src == nil {
@@ -1887,7 +1937,7 @@ func toSource(r rag.Result, best float64) Source {
 	text := headingPrefix.ReplaceAllString(h.Text, "")
 	before, hl, after := splitParent(h.ParentText, text)
 	return Source{
-		N: r.N, ChunkID: h.ChunkID, File: filepath.Base(h.Path), Dir: displayPath(filepath.Dir(h.Path)), FullPath: h.Path,
+		N: r.N, ChunkID: h.ChunkID, DocumentID: h.DocumentID, File: filepath.Base(h.Path), Dir: displayPath(filepath.Dir(h.Path)), FullPath: h.Path,
 		Location: loc, Pages: pages, Section: section, Score: score,
 		Short: truncate(oneLine(text), 150), Before: before, Highlight: hl, After: after,
 	}

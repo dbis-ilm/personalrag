@@ -49,6 +49,7 @@ func (s *Server) scriptTools(ctx context.Context) starlark.StringDict {
 		"search_documents": builtin(ctx, s, "search_documents", s.searchDocuments),
 		"extract":          builtin(ctx, s, "extract", s.extract),
 		"generate":         builtin(ctx, s, "generate", s.generate),
+		"query_document":   builtin(ctx, s, "query_document", s.queryDocument),
 		"check":            builtin(ctx, s, "check", s.check),
 	}
 	if !s.noText {
