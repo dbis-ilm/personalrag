@@ -32,6 +32,7 @@ var catalog = map[string]entry{
 	"demo.pruefung":         {"Demo: Abschlussarbeit prüfen", "Demo: thesis check"},
 	"demo.unterlagen":       {"Demo: Persönliche Unterlagen", "Demo: personal documents"},
 	"demo.tabellen":         {"Demo: Vereinskasse (Tabellen)", "Demo: club accounts (spreadsheets)"},
+	"demo.ordnungen":        {"Demo: Besondere Bestimmungen (gleich aufgebaut)", "Demo: regulations with the same structure"},
 	"folder.inCollection":   {"Der Ordner gehört bereits zur Sammlung „%s“", "The folder already belongs to the collection “%s”"},
 	"folder.contains":       {"Der Ordner enthält %s aus der Sammlung „%s“. Entferne diese Sammlung zuerst oder wähle einen anderen Ordner", "The folder contains %s from the collection “%s”. Remove that collection first or choose another folder"},
 	"doc.notIndexed":        {"Das Dokument ist nicht im Index", "The document is not in the index"},

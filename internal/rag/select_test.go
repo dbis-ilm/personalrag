@@ -3,6 +3,8 @@ package rag
 import (
 	"slices"
 	"testing"
+
+	"github.com/dbis-ilm/personalrag/internal/store"
 )
 
 func TestSelectSources(t *testing.T) {
@@ -28,5 +30,16 @@ func TestSelectSources(t *testing.T) {
 		if !slices.Equal(used, c.used) || relevant != c.relevant || fallback != c.fallback {
 			t.Errorf("%s: got %v/%d/%v, want %v/%d/%v", c.name, used, relevant, fallback, c.used, c.relevant, c.fallback)
 		}
+	}
+}
+
+func TestRerankText(t *testing.T) {
+	h := store.Hit{Path: "/a/PStO-BB Informatik.pdf", Breadcrumb: "§ 14 Bachelorarbeit", Text: "Body"}
+	if got, want := rerankText(h), "PStO-BB Informatik.pdf > § 14 Bachelorarbeit\nBody"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	h.Breadcrumb = ""
+	if got, want := rerankText(h), "PStO-BB Informatik.pdf\nBody"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
