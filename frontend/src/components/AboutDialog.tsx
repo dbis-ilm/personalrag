@@ -38,6 +38,14 @@ export default function AboutDialog({ open, onClose }: { open: boolean; onClose:
     const text = [`PersonalRAG ${build}`, ...rows.slice(1).map(([k, v]) => `${k}: ${v}`)].join('\n')
     navigator.clipboard?.writeText(text).then(() => toast(t('about.copied')))
   }
+  const [update, setUpdate] = useState<'idle' | 'checking' | 'current' | 'available'>('idle')
+  const [latest, setLatest] = useState('')
+  const checkUpdate = () => {
+    setUpdate('checking')
+    AppService.CheckUpdate()
+      .then((u) => { setLatest(u.latest); setUpdate(u.available ? 'available' : 'current') })
+      .catch((e) => { setUpdate('idle'); toast(t('about.updateFailed', { error: String(e) }), 'error') })
+  }
   const openPage = (page: string) => AppService.OpenRepository(page).catch((e) => toast(String(e), 'error'))
 
   return (
@@ -49,7 +57,14 @@ export default function AboutDialog({ open, onClose }: { open: boolean; onClose:
         <dl className="about-facts">
           {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
+        <p className="muted" role="status">
+          {update === 'current' && t('about.upToDate')}
+          {update === 'available' && t('about.updateAvailable', { version: latest })}
+        </p>
         <div className="about-links">
+          {update === 'available'
+            ? <button type="button" className="btn btn-sm btn-primary" onClick={() => openPage('releases/latest')}>{t('about.download')}</button>
+            : <button type="button" className="btn btn-sm" onClick={checkUpdate} disabled={update === 'checking'}>{t('about.checkUpdate')}</button>}
           <button type="button" className="btn btn-sm" onClick={() => openPage('')}>GitHub</button>
           <button type="button" className="btn btn-sm" onClick={() => openPage('blob/main/LICENSE')}>{t('about.license')}</button>
           <button type="button" className="btn btn-sm" onClick={() => openPage('security/policy')}>{t('about.security')}</button>
