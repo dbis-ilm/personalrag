@@ -4,10 +4,10 @@ Open work on PersonalRAG, in order of priority. Done items are removed; the hist
 
 Rule of thumb for now: finish and check what exists before adding more. Several features are proven only with a fake model, in Node or by one benchmark run; new agent tools and new benchmark cases wait until counting (5) and repeated runs (7) are in place.
 
-## 1. Finish "Ask about this document" (PR #39)
+## 1. Finish "Ask about this document" (merged in PR #39)
 
-- [ ] Wait for CI, try the button in the running app (`wails3 build`): sources preview and Sources view, follow-ups and "show more" stay in the document, also when the conversation is opened from the history.
-- [ ] Run the new demo cases (`skript-2pl-seite-dokument`, `pruefung-quellen-dokument`, `pruefung-regeln-dokument`) with gemma4:12b and glm-5.2; then merge.
+- [ ] Try the button in the running app (`wails3 build`): sources preview and Sources view, follow-ups and "show more" stay in the document, also when the conversation is opened from the history.
+- [ ] Run the new demo cases (`skript-2pl-seite-dokument`, `pruefung-quellen-dokument`, `pruefung-regeln-dokument`) with gemma4:12b and glm-5.2.
 - [ ] Later: the UI asks in answer mode over the one document (retrieval, numbered sources); it does not use `query_document`'s whole-document path. For a long document: whether a map over all parts is needed for questions that span it.
 
 ## 2. One check round in the running app
@@ -21,9 +21,8 @@ Several UI fixes are proven only in tests; check them together, on macOS first, 
 
 ## 3. Releases
 
-- [ ] Move GitHub Actions to versions running on Node.js 24: `checkout` v4 → v5+, `setup-node` v4 → v5+, `setup-go` v5 → v6+, `upload-artifact` v4 → v6+, `download-artifact` v4 → v7+ (upload and download together). Check the download paths in `release.yml` and run it with a test tag.
-- [ ] Sign and notarise the macOS app (Apple Developer ID); sign the Windows installer. Start early: the certificates take time, not the code. Without signing, Gatekeeper blocks the app and Windows warns, so nobody else can use it.
-- [ ] Update check, later automatic updates (Sparkle / WinSparkle) once the packages are signed.
+- [ ] Windows installer signing (postponed). macOS is signed and notarised locally with the release script (PR #41); Windows and Linux packages stay unsigned for now, so Windows warns on install.
+- [ ] Automatic updates (Sparkle / WinSparkle) once the packages are signed. The manual update check in the About box exists (PR #44): it asks GitHub for the latest release and links to the download.
 
 ## 4. More file formats
 
