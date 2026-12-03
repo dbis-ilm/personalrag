@@ -171,7 +171,7 @@ export const de = {
   'src.rescan': 'Jetzt abgleichen',
   'demo.add': 'Demo-Sammlungen hinzufügen',
   'demo.try': 'Mit Demo-Sammlungen ausprobieren',
-  'demo.hint': 'Erfundene Sammlungen mit Beispielfragen: Vereinsprotokolle, Vertragsangebote, ein englisches Vorlesungsskript, eine Abschlussarbeit mit Prüfungsregeln, persönliche Unterlagen und Vereinstabellen (Excel, OpenDocument). Sie lassen sich wie jede Sammlung wieder entfernen.',
+  'demo.hint': 'Erfundene Sammlungen mit Beispielfragen: Vereinsprotokolle, Vertragsangebote, ein englisches Vorlesungsskript, eine Abschlussarbeit mit Prüfungsregeln, persönliche Unterlagen Vereinstabellen (Excel, OpenDocument) und drei gleich aufgebaute Ordnungen. Sie lassen sich wie jede Sammlung wieder entfernen.',
   'demo.added': '{count} Demo-Sammlungen hinzugefügt; sie werden jetzt indexiert.',
   'demo.present': 'Die Demo-Sammlungen sind schon vorhanden.',
   'demo.examples': 'Beispielfragen',

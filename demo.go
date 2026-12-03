@@ -39,6 +39,7 @@ var demoSets = []struct {
 	{"pruefung", "demo.pruefung", 1},
 	{"unterlagen", "demo.unterlagen", 4},
 	{"tabellen", "demo.tabellen", 5},
+	{"ordnungen", "demo.ordnungen", 6},
 }
 
 // DemoQuestion is an example question of a demo collection.

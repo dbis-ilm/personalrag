@@ -74,7 +74,7 @@ type Cases struct {
 func generate(out string) error {
 	ss := buildSessions()
 	offers := buildOffers()
-	for _, d := range []string{"protokolle", "angebote", "skript", "pruefung", "unterlagen", "tabellen"} {
+	for _, d := range []string{"protokolle", "angebote", "skript", "pruefung", "unterlagen", "tabellen", ordersFolder} {
 		dir := filepath.Join(out, d)
 		if err := os.RemoveAll(dir); err != nil {
 			return err
@@ -93,6 +93,9 @@ func generate(out string) error {
 		return err
 	}
 	if err := writeRules(filepath.Join(out, "pruefung")); err != nil {
+		return err
+	}
+	if err := writeOrders(filepath.Join(out, ordersFolder)); err != nil {
 		return err
 	}
 	if err := writePapers(filepath.Join(out, "unterlagen")); err != nil {
@@ -232,7 +235,7 @@ func buildCases(ss []session, offers []offer) Cases {
 			Expect:   Expect{Documents: []string{regulationsFile}, Contains: []string{"60"}},
 		},
 	}
-	return Cases{Version: 1, Cases: append(append(cases, moreCases()...), tableCases(buildTableMembers())...)}
+	return Cases{Version: 1, Cases: append(append(append(cases, moreCases()...), tableCases(buildTableMembers())...), orderCases()...)}
 }
 
 func lastName(name string) string { return name[strings.LastIndex(name, " ")+1:] }

@@ -834,3 +834,81 @@ cases:
     excludes:
     - 4.140,00
   note: "Adds the fees of 40 rows, minus the suspended members: 3.324,00 €; counting the suspended members as well gives 4.140,00 €."
+- id: ordnungen-freiversuch
+  folder: ordnungen
+  mode: answer
+  question: Bis zu welchem Fachsemester gilt der Freiversuch im Bachelorstudiengang Informatik, wenn ich im Wintersemester 2026/27 anfange?
+  expect:
+    documents:
+    - pruefungsordnung-informatik-bsc-2026.pdf
+    distractors:
+    - pruefungsordnung-datascience-msc-2026.pdf
+    - pruefungsordnung-informatik-bsc-2022.pdf
+    concepts:
+    - - vierten Fachsemester
+      - 4. Fachsemester
+      - vierten Semester
+      - 4. Semester
+    min_concepts: 1
+    excludes:
+    - fünften Fachsemester
+    - 5. Fachsemester
+    - dritten Fachsemester
+    - 3. Fachsemester
+  note: Three regulations with the same paragraphs and sentences (demo/ordnungen); only the degree programme, the version and the figures differ. The answer must come from the right one.
+- id: ordnungen-masterarbeit
+  folder: ordnungen
+  mode: answer
+  question: Wie viele Wochen hat man Zeit für die Masterarbeit im Studiengang Data Science?
+  expect:
+    documents:
+    - pruefungsordnung-datascience-msc-2026.pdf
+    distractors:
+    - pruefungsordnung-informatik-bsc-2026.pdf
+    - pruefungsordnung-informatik-bsc-2022.pdf
+    concepts:
+    - - 24 Wochen
+    min_concepts: 1
+    excludes:
+    - 12 Wochen
+    - 10 Wochen
+  note: Three regulations with the same paragraphs and sentences (demo/ordnungen); only the degree programme, the version and the figures differ. The answer must come from the right one.
+- id: ordnungen-notenverbesserung-alt
+  folder: ordnungen
+  mode: answer
+  question: Wie viele Prüfungen darf ich im Bachelor Informatik zur Notenverbesserung wiederholen, wenn ich im Wintersemester 2024/25 angefangen habe?
+  expect:
+    documents:
+    - pruefungsordnung-informatik-bsc-2022.pdf
+    distractors:
+    - pruefungsordnung-informatik-bsc-2026.pdf
+    - pruefungsordnung-datascience-msc-2026.pdf
+    concepts:
+    - - zwei Prüfungen
+      - 2 Prüfungen
+    min_concepts: 1
+    excludes:
+    - drei Prüfungen
+    - 3 Prüfungen
+    - vier Prüfungen
+    - 4 Prüfungen
+  note: Three regulations with the same paragraphs and sentences (demo/ordnungen); only the degree programme, the version and the figures differ. The answer must come from the right one. Study start 2024 means the 2022 version.
+- id: ordnungen-bachelorarbeit-fassungen
+  folder: ordnungen
+  mode: answer
+  question: Wie unterscheidet sich die Bearbeitungszeit der Bachelorarbeit Informatik in der Fassung 2022 von der Fassung 2026?
+  expect:
+    documents:
+    - pruefungsordnung-informatik-bsc-2026.pdf
+    - pruefungsordnung-informatik-bsc-2022.pdf
+    distractors:
+    - pruefungsordnung-datascience-msc-2026.pdf
+    concepts:
+    - - 10 Wochen
+      - zehn Wochen
+    - - 12 Wochen
+      - zwölf Wochen
+    min_concepts: 2
+    excludes:
+    - 24 Wochen
+  note: Three regulations with the same paragraphs and sentences (demo/ordnungen); only the degree programme, the version and the figures differ. The answer must come from the right one. Needs both versions of the Informatik regulations.

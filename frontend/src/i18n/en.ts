@@ -171,7 +171,7 @@ export const en: Record<keyof typeof de, string> = {
   'src.rescan': 'Rescan now',
   'demo.add': 'Add demo collections',
   'demo.try': 'Try with demo collections',
-  'demo.hint': 'Invented collections with example questions: club minutes, job offers, English lecture notes, a thesis with examination rules, personal documents and club spreadsheets (Excel, OpenDocument). Remove them like any collection.',
+  'demo.hint': 'Invented collections with example questions: club minutes, job offers, English lecture notes, a thesis with examination rules, personal documents club spreadsheets (Excel, OpenDocument) and three regulations with the same structure. Remove them like any collection.',
   'demo.added': '{count} demo collections added; they are being indexed now.',
   'demo.present': 'The demo collections are already there.',
   'demo.examples': 'Example questions',

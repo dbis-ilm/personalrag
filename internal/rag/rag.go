@@ -328,7 +328,7 @@ func (e *Engine) Answer(ctx context.Context, question, instructions string, resu
 
 	texts := make([]string, len(results))
 	for i, r := range results {
-		texts[i] = r.Hit.Text
+		texts[i] = rerankText(r.Hit)
 	}
 	scores := askyourdocs.RerankScores(ctx, e.rerank, e.llm, e.llmConfig, question, texts, askyourdocs.RerankOptions{})
 
@@ -361,6 +361,18 @@ func (e *Engine) Answer(ctx context.Context, question, instructions string, resu
 	}
 
 	return Answer{Confidence: conf, Used: nums, Relevant: relevant, Total: len(results), Fallback: fallback}, nil
+}
+
+// rerankText is the passage as the reranker sees it: the document name and
+// the heading path in front, because the reranker reads only the start of a
+// passage and similar passages of different documents (regulations with the
+// same structure) can otherwise not be told apart.
+func rerankText(h store.Hit) string {
+	head := filepath.Base(h.Path)
+	if s := firstNonEmpty(h.Breadcrumb, h.Section); s != "" {
+		head += " > " + s
+	}
+	return head + "\n" + h.Text
 }
 
 // sourceContext renders the chosen sources for a prompt, in source order,
@@ -411,7 +423,7 @@ func (e *Engine) AnswerMore(ctx context.Context, question, instructions, previou
 	texts := make([]string, len(results))
 	sizes := make([]int, len(results))
 	for i, r := range results {
-		texts[i] = r.Hit.Text
+		texts[i] = rerankText(r.Hit)
 		sizes[i] = len(firstNonEmpty(r.Hit.ParentText, r.Hit.Text))
 	}
 	scores := askyourdocs.RerankScores(ctx, e.rerank, e.llm, e.llmConfig, question, texts, askyourdocs.RerankOptions{})
