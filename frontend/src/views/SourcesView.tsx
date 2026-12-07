@@ -22,6 +22,7 @@ function folderState(f: Folder): string {
   switch (f.state) {
     case 'working': return t('folder.working', { count: f.count })
     case 'notes': return t('folder.notes', { count: f.count })
+    case 'offline': return t('folder.offline')
     case 'empty': return t('folder.empty')
     default: return t('folder.current')
   }

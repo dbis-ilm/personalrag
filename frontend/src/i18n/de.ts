@@ -164,6 +164,8 @@ export const de = {
   'folder.working_other': '{count} Dateien in Arbeit',
   'folder.notes': 'Aktuell · {count} mit Hinweis',
   'folder.empty': 'Keine unterstützten Dateien gefunden',
+  'folder.offline': 'Nicht erreichbar, Dokumente bleiben erhalten',
+  'app.offline': 'Ordner nicht erreichbar',
 
   'src.lead': 'Überwachte Ordner und alle indexierten Dokumente. Änderungen werden beim Start und alle 15 Minuten abgeglichen.',
   'src.removed': '„{name}“ aus dem Index entfernt. Die Dateien bleiben unverändert.',

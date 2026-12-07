@@ -97,6 +97,7 @@ type Collection struct {
 	SharedWithAgents bool     `json:"sharedWithAgents"`
 	Folders          []string `json:"folders"`
 	Instructions     string   `json:"instructions"`
+	Offline          bool     `json:"offline"` // a folder was not reachable at the last scan
 }
 
 // ConversationSummary is one entry of the persistent chat history.
@@ -208,7 +209,7 @@ type Folder struct {
 	Files      int    `json:"files"`
 	State      string `json:"state"`     // "current" | "working" | "notes" | "empty"
 	Count      int    `json:"count"`     // files in work or with notes
-	StateKind  string `json:"stateKind"` // "ok" | "running" | "info"
+	StateKind  string `json:"stateKind"` // "ok" | "running" | "info" | "warn"
 }
 
 type Document struct {
@@ -658,6 +659,9 @@ func (s *AppService) Collections() ([]Collection, error) {
 	out := make([]Collection, len(colls))
 	for i, cl := range colls {
 		out[i] = Collection{ID: cl.ID, Name: cl.Name, Color: cl.Color, DocCount: cl.DocCount, SharedWithAgents: cl.SharedWithAgents, Folders: cl.Folders, Instructions: cl.Instructions}
+		for _, f := range cl.Folders {
+			out[i].Offline = out[i].Offline || (c.ix != nil && c.ix.Offline(f))
+		}
 	}
 	return out, nil
 }
@@ -874,6 +878,8 @@ func (s *AppService) Folders() ([]Folder, error) {
 			}
 			fo := Folder{Path: displayPath(f), Collection: cl.Name, Files: total, State: "current", StateKind: "ok"}
 			switch open := counts[store.StatusPending] + counts[store.StatusRunning]; {
+			case c.ix != nil && c.ix.Offline(f):
+				fo.State, fo.StateKind = "offline", "warn"
 			case open > 0:
 				fo.State, fo.Count, fo.StateKind = "working", open, "running"
 			case counts[store.StatusError]+counts[store.StatusOCR] > 0:

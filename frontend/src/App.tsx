@@ -177,6 +177,7 @@ export default function App() {
             >
               <span className="swatch" style={{ background: c.color }} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
+              {c.offline && <span className="text-warn" style={{ display: 'inline-flex' }}><Icon name="alert" size={13} label={t('app.offline')} /></span>}
               {c.sharedWithAgents && <span className="muted" style={{ display: 'inline-flex' }}><Icon name="plug" size={13} label={t('app.shared')} /></span>}
               <span className="nav-count">{c.docCount}</span>
             </button>
