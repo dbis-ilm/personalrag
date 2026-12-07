@@ -99,6 +99,13 @@ var ErrNeedsOCR = errors.New("no text layer (scanned document)")
 // recognition where the system has it (ocred is then true); elsewhere it
 // returns ErrNeedsOCR.
 func Extract(ctx context.Context, path string) (paras []askyourdocs.Paragraph, ocred bool, err error) {
+	// The PDF/Office parsers panic on malformed input; a broken file must
+	// fail on its own instead of taking the whole app down.
+	defer func() {
+		if r := recover(); r != nil {
+			paras, ocred, err = nil, false, fmt.Errorf("unreadable file: %v", r)
+		}
+	}()
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".pdf", ".docx":
 		paras, err := askyourdocs.ExtractParagraphs(path)
