@@ -191,9 +191,9 @@ export default function SourcesView({ onAddFolder, onAskDocument }: { onAddFolde
     return () => off()
   }, [reload])
 
-  const counts = overview.counts
+  const counts = overview.counts ?? {}
   const total = Object.values(counts).reduce<number>((x, y) => x + (y ?? 0), 0)
-  const groups = overview.groups
+  const groups = overview.groups ?? []
 
   const act = (p: Promise<void>, ok?: string) => p.then(() => ok && toast(ok)).catch((e) => toast(errorText(e), 'error'))
 
