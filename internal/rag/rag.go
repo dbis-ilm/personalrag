@@ -110,14 +110,65 @@ func (e *Engine) HasModel() bool { return e.llm != nil }
 // Condense rewrites a follow-up into a standalone question using earlier
 // turns. Without an answer model it falls back to prefixing the previous
 // question, which still keeps its terms in the search.
+//
+// That prefix is also what the rewrite falls back to when its result looks
+// unreliable, and it ruins a question on a new topic: the search then mixes
+// both topics. So the prefix is only kept for questions that refer back.
 func (e *Engine) Condense(ctx context.Context, question string, history []askyourdocs.QATurn) string {
 	if len(history) == 0 {
 		return question
 	}
+	fallback := askyourdocs.FallbackStandaloneQuestion(question, askyourdocs.TrimHistory(history))
 	if e.llm == nil {
-		return askyourdocs.FallbackStandaloneQuestion(question, askyourdocs.TrimHistory(history))
+		if refersBack(question) {
+			return fallback
+		}
+		return question
 	}
-	return askyourdocs.CondenseFollowUp(ctx, e.condense, e.llm, e.llmConfig, question, history)
+	out := askyourdocs.CondenseFollowUp(ctx, e.condense, e.llm, e.llmConfig, question, history)
+	if out == fallback && !refersBack(question) {
+		return question
+	}
+	return out
+}
+
+// shortQuestion is the word count up to which a question is taken to depend
+// on the previous one ("Und für den Vermieter?", "Wer hat unterschrieben?").
+const shortQuestion = 3
+
+var (
+	// connectors open a question that continues the previous one.
+	connectors = map[string]bool{
+		"und": true, "oder": true, "aber": true, "auch": true, "dann": true, "also": true, "sowie": true,
+		"and": true, "or": true, "but": true, "then": true,
+	}
+	// pointers are words that refer to something said before. Articles and
+	// "sie" (also the formal "you") are left out: they are in nearly every
+	// question and would mark all of them.
+	pointers = map[string]bool{
+		"dabei": true, "davon": true, "dazu": true, "damit": true, "dafür": true, "darüber": true,
+		"daraus": true, "darin": true, "daran": true, "dort": true, "hierzu": true, "hierbei": true,
+		"es": true, "ihm": true, "ihn": true, "ihnen": true, "dieser": true, "diese": true, "dieses": true,
+		"diesem": true, "diesen": true, "jener": true, "jene": true, "jenes": true, "obige": true, "obigen": true,
+		"it": true, "they": true, "them": true, "those": true, "these": true, "same": true, "above": true,
+		"previous": true, "vorherige": true, "vorherigen": true, "vorher": true,
+	}
+)
+
+// refersBack reports whether a question depends on the conversation before
+// it: it is very short, continues with a connector, or contains a pointer
+// word. Anything else is taken to be about a new topic.
+func refersBack(question string) bool {
+	words := strings.FieldsFunc(strings.ToLower(question), func(r rune) bool { return !isWordRune(r) })
+	if len(words) <= shortQuestion || connectors[words[0]] {
+		return true
+	}
+	for _, w := range words {
+		if pointers[w] {
+			return true
+		}
+	}
+	return false
 }
 
 // MaxSources is how many results a search shows at first (and how many an
