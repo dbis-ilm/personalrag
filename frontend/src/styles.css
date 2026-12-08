@@ -83,7 +83,6 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 1px
   padding: 18px 12px; background: var(--sidebar); border-right: 1px solid var(--line);
   overflow-y: auto; --wails-draggable: drag;
 }
-.platform-mac .sidebar { padding-top: 48px; }
 .sidebar button, .sidebar a, .sidebar input { --wails-draggable: no-drag; }
 .content { flex: 1; min-width: 0; background: var(--bg); display: flex; }
 .scroll { flex: 1; min-width: 0; overflow-y: auto; }
