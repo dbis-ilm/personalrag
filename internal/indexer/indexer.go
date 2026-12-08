@@ -74,7 +74,8 @@ type Indexer struct {
 	wake     chan struct{}
 	collName map[string]string
 	scanning sync.Mutex
-	excludes []string // user patterns, matched against file and folder names
+	offline  map[string]bool // folders that were not reachable at their last scan
+	excludes []string        // user patterns, matched against file and folder names
 	watch    *watcher.Watcher
 }
 
@@ -260,7 +261,19 @@ func (ix *Indexer) ScanCollection(ctx context.Context, c store.Collection) error
 	var todo []string
 	changed := false
 
+	// A folder that cannot be reached (unmounted network drive, sync client
+	// not running, disk unplugged) says nothing about its files: keep them.
+	var offline []string
 	for _, root := range c.Folders {
+		ok := reachable(root)
+		if ix.setOffline(root, !ok) {
+			changed = true
+		}
+		if !ok {
+			slog.Warn("scan: folder not reachable, keeping its documents", "collection", c.ID)
+			offline = append(offline, root)
+			continue
+		}
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				slog.Warn("scan: skipping", "path", path, "err", err)
@@ -304,7 +317,7 @@ func (ix *Indexer) ScanCollection(ctx context.Context, c store.Collection) error
 
 	removed := 0
 	for path, d := range byPath {
-		if !seen[path] {
+		if !seen[path] && !withinAny(path, offline) {
 			if err := ix.st.DeleteDocument(ctx, d.ID); err != nil {
 				return err
 			}
@@ -320,6 +333,48 @@ func (ix *Indexer) ScanCollection(ctx context.Context, c store.Collection) error
 	ix.Enqueue(todo, c.ID, false)
 	ix.RefreshWatch(ctx)
 	return nil
+}
+
+// setOffline records whether root was unreachable at its last scan and
+// reports whether that differs from before.
+func (ix *Indexer) setOffline(root string, off bool) bool {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	if ix.offline[root] == off {
+		return false
+	}
+	if ix.offline == nil {
+		ix.offline = map[string]bool{}
+	}
+	if off {
+		ix.offline[root] = true
+	} else {
+		delete(ix.offline, root)
+	}
+	return true
+}
+
+// Offline reports whether root was unreachable at its last scan, so its
+// documents are kept but not refreshed.
+func (ix *Indexer) Offline(root string) bool {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	return ix.offline[root]
+}
+
+// reachable reports whether root is an accessible folder.
+func reachable(root string) bool {
+	info, err := os.Stat(root)
+	return err == nil && info.IsDir()
+}
+
+func withinAny(path string, roots []string) bool {
+	for _, r := range roots {
+		if paths.Within(path, r) {
+			return true
+		}
+	}
+	return false
 }
 
 // check decides whether a file needs indexing: new files get a pending
@@ -456,7 +511,7 @@ func (ix *Indexer) changed(ctx context.Context, reported []string) (rescan map[s
 		}
 		info, err := os.Stat(p)
 		if err != nil {
-			if !errors.Is(err, fs.ErrNotExist) {
+			if !errors.Is(err, fs.ErrNotExist) || !reachable(root) {
 				continue
 			}
 			// Gone: the document itself, or everything below a removed folder.

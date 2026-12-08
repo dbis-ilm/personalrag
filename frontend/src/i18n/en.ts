@@ -164,6 +164,8 @@ export const en: Record<keyof typeof de, string> = {
   'folder.working_other': '{count} files in progress',
   'folder.notes': 'Up to date · {count} with notes',
   'folder.empty': 'No supported files found',
+  'folder.offline': 'Not reachable, documents are kept',
+  'app.offline': 'Folder not reachable',
 
   'src.lead': 'Watched folders and all indexed documents. Changes are picked up at start and every 15 minutes.',
   'src.removed': 'Removed “{name}” from the index. The files are unchanged.',

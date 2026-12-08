@@ -341,3 +341,62 @@ func TestScannedPDF(t *testing.T) {
 		t.Fatalf("recognised text not searchable with its page: %+v, %v", hits, err)
 	}
 }
+
+// A folder that disappears (unmounted drive) must not empty the index.
+func TestUnreachableFolderKeepsDocuments(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "Laufwerk")
+	write(t, filepath.Join(root, "a.md"), "# A\n\nText.\n")
+	st, err := store.Open(filepath.Join(dir, "index.db"), testutil.FakeEmbedder{}, "fake", testutil.FakeDim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	coll := store.Collection{ID: "l", Name: "Laufwerk", Color: "#000", Folders: []string{root}}
+	if err := st.CreateCollection(ctx, coll); err != nil {
+		t.Fatal(err)
+	}
+	ix := New(genkit.Init(ctx), st, nil, nil)
+	go ix.Run(ctx)
+	if err := ix.ScanCollection(ctx, coll); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ix)
+
+	gone := root + ".away"
+	if err := os.Rename(root, gone); err != nil {
+		t.Fatal(err)
+	}
+	if err := ix.ScanCollection(ctx, coll); err != nil {
+		t.Fatal(err)
+	}
+	if docs, _ := st.Documents(ctx, "l", ""); len(docs) != 1 {
+		t.Fatalf("documents removed although the folder was unreachable: %+v", docs)
+	}
+	if !ix.Offline(root) {
+		t.Fatal("unreachable folder not reported")
+	}
+	if _, err := ix.changed(ctx, []string{filepath.Join(root, "a.md")}); err != nil {
+		t.Fatal(err)
+	}
+	if docs, _ := st.Documents(ctx, "l", ""); len(docs) != 1 {
+		t.Fatalf("watcher removed documents of an unreachable folder: %+v", docs)
+	}
+
+	// Back again: a really deleted file is still removed.
+	if err := os.Rename(gone, root); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(root, "a.md"))
+	if err := ix.ScanCollection(ctx, coll); err != nil {
+		t.Fatal(err)
+	}
+	if ix.Offline(root) {
+		t.Fatal("folder still reported unreachable")
+	}
+	if docs, _ := st.Documents(ctx, "l", ""); len(docs) != 0 {
+		t.Fatalf("deleted file still indexed: %+v", docs)
+	}
+}
