@@ -49,6 +49,8 @@ export const en: Record<keyof typeof de, string> = {
   'ask.noAnswerModel': 'No answer model set up',
   'ask.answer': 'Answer',
   'ask.searchOnly': 'Search only',
+  'ask.fresh': 'No context',
+  'ask.freshHint': 'Ask the next question independently of the conversation so far (new topic)',
   'ask.searchMode': 'Search',
   'ask.moreSources_one': '+{count} more source',
   'ask.moreSources_other': '+{count} more sources',

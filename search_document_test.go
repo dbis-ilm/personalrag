@@ -69,14 +69,14 @@ func TestSearchOneDocument(t *testing.T) {
 		t.Fatal("Documents does not return ids")
 	}
 
-	res, err := s.SearchDocument("", "Haushalt beraten", target.ID, "search")
+	res, err := s.SearchDocument("", "Haushalt beraten", target.ID, "search", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Sources) != 1 || res.Sources[0].DocumentID != target.ID || res.Sources[0].FullPath != target.FullPath {
 		t.Fatalf("sources of the document: %+v", res.Sources)
 	}
-	if all, _ := s.Search("", "Haushalt beraten", "p", "search"); len(all.Sources) != 6 {
+	if all, _ := s.Search("", "Haushalt beraten", "p", "search", false); len(all.Sources) != 6 {
 		t.Fatalf("the search over the collection finds %d, want 6", len(all.Sources))
 	}
 
@@ -95,7 +95,7 @@ func TestSearchOneDocument(t *testing.T) {
 		t.Fatalf("conversation list lacks the document: %+v", list)
 	}
 
-	follow, err := s.Search(res.ConversationID, "Haushalt beraten", "", "search")
+	follow, err := s.Search(res.ConversationID, "Haushalt beraten", "", "search", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,18 @@ func TestSearchOneDocument(t *testing.T) {
 		t.Fatalf("show more left the document: %+v, %v", more, err)
 	}
 
-	if _, err := s.SearchDocument("", "Haushalt", target.ID+1000, "search"); err == nil {
+	// A follow-up that refers back is searched together with the earlier
+	// question; "fresh" searches it as asked.
+	back, err := s.Search(res.ConversationID, "Und was folgt daraus?", "", "search", false)
+	if err != nil || back.Standalone == "" {
+		t.Fatalf("follow-up was not rewritten: %q, %v", back.Standalone, err)
+	}
+	fresh, err := s.Search(res.ConversationID, "Und was folgt daraus?", "", "search", true)
+	if err != nil || fresh.Standalone != "" {
+		t.Fatalf("fresh question was rewritten: %q, %v", fresh.Standalone, err)
+	}
+
+	if _, err := s.SearchDocument("", "Haushalt", target.ID+1000, "search", false); err == nil {
 		t.Fatal("unknown document accepted")
 	}
 }
