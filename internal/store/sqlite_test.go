@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -255,5 +257,72 @@ func TestSearchOneDocument(t *testing.T) {
 	}
 	if len(kw) != 1 || kw[0].DocumentID != mine || kw[0].DocumentID == other {
 		t.Fatalf("keyword search: got %+v", kw)
+	}
+}
+
+func TestDocumentDirsAndPages(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openTest(t)
+	if err := st.CreateCollection(ctx, Collection{ID: "c", Name: "C", Color: "#000"}); err != nil {
+		t.Fatal(err)
+	}
+	add := func(path, status string) {
+		t.Helper()
+		if _, err := st.UpsertDocument(ctx, Document{Path: path, CollectionID: "c", Status: status}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sep := string(filepath.Separator)
+	p := func(parts ...string) string { return sep + strings.Join(parts, sep) }
+	for i := 0; i < 45; i++ {
+		add(p("m", "inbox", fmt.Sprintf("%03d.emlx", i)), StatusOK)
+	}
+	add(p("m", "inbox", "sub", "deep.emlx"), StatusOK) // below inbox, not in it
+	add(p("m", "inboxx", "Ä.txt"), StatusError)        // sibling sharing the prefix
+	add(p("m", "a.txt"), StatusOK)
+
+	dirs, err := st.DocumentDirs(ctx, DocFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []DirCount{{p("m"), 1}, {p("m", "inbox"), 45}, {p("m", "inbox", "sub"), 1}, {p("m", "inboxx"), 1}}
+	if !reflect.DeepEqual(dirs, want) {
+		t.Fatalf("dirs = %v, want %v", dirs, want)
+	}
+
+	page := func(dir string, f DocFilter, off, limit int) []Document {
+		t.Helper()
+		d, err := st.DocumentsIn(ctx, dir, f, off, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	if d := page(p("m", "inbox"), DocFilter{}, 0, 20); len(d) != 20 || d[0].Path != p("m", "inbox", "000.emlx") {
+		t.Fatalf("first page: %d docs, first %q", len(d), d[0].Path)
+	}
+	if d := page(p("m", "inbox"), DocFilter{}, 40, 20); len(d) != 5 || d[4].Path != p("m", "inbox", "044.emlx") {
+		t.Fatalf("last page: %d docs", len(d))
+	}
+	if d := page(p("m", "inboxx"), DocFilter{}, 0, 20); len(d) != 1 {
+		t.Fatalf("non-ASCII sibling folder: %d docs", len(d))
+	}
+	if d := page(p("m"), DocFilter{}, 0, 20); len(d) != 1 || d[0].Path != p("m", "a.txt") {
+		t.Fatalf("parent folder holds only its own files, got %v", d)
+	}
+
+	if d, _ := st.DocumentDirs(ctx, DocFilter{Status: StatusError}); len(d) != 1 || d[0].Dir != p("m", "inboxx") {
+		t.Fatalf("status filter: %v", d)
+	}
+	if d, _ := st.DocumentDirs(ctx, DocFilter{Query: "DEEP"}); len(d) != 1 || d[0].Dir != p("m", "inbox", "sub") {
+		t.Fatalf("query filter: %v", d)
+	}
+	if d := page(p("m", "inbox"), DocFilter{Query: "04"}, 0, 20); len(d) != 6 { // 004, 040-044
+		t.Fatalf("query filter in page: %d docs", len(d))
+	}
+
+	counts, err := st.DocumentCounts(ctx)
+	if err != nil || counts[StatusOK] != 47 || counts[StatusError] != 1 {
+		t.Fatalf("counts = %v, %v", counts, err)
 	}
 }
