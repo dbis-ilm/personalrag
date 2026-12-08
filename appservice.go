@@ -224,6 +224,31 @@ type Document struct {
 	Chunks     int    `json:"chunks"`
 }
 
+func toDocument(d store.Document, collectionNames map[string]string) Document {
+	return Document{
+		ID: d.ID, Name: filepath.Base(d.Path), Dir: displayPath(filepath.Dir(d.Path)), FullPath: d.Path,
+		Collection: collectionNames[d.CollectionID], Format: d.Format, ModTime: d.ModTime * 1000,
+		Status: d.Status, Note: noteCode(d.Note), Chunks: d.Chunks,
+	}
+}
+
+// DocGroup is a folder of the document list with its number of documents.
+type DocGroup struct {
+	Dir     string `json:"dir"`     // shortened for display
+	FullDir string `json:"fullDir"` // key for DocumentPage
+	Count   int    `json:"count"`
+}
+
+// DocOverview is the top level of the document list: documents per status
+// (over everything) and the folders that hold matching documents.
+type DocOverview struct {
+	Counts map[string]int `json:"counts"`
+	Groups []DocGroup     `json:"groups"`
+}
+
+// DocPageSize is the number of documents DocumentPage returns at most.
+const DocPageSize = 20
+
 type Notice struct {
 	Text string `json:"text"`
 	Kind string `json:"kind"` // "ok" | "warn" | "error"
@@ -900,11 +925,49 @@ func (s *AppService) Documents(status string) ([]Document, error) {
 	names := s.collectionNames(c)
 	out := make([]Document, 0, len(docs))
 	for _, d := range docs {
-		out = append(out, Document{
-			ID: d.ID, Name: filepath.Base(d.Path), Dir: displayPath(filepath.Dir(d.Path)), FullPath: d.Path,
-			Collection: names[d.CollectionID], Format: d.Format, ModTime: d.ModTime * 1000,
-			Status: d.Status, Note: noteCode(d.Note), Chunks: d.Chunks,
-		})
+		out = append(out, toDocument(d, names))
+	}
+	return out, nil
+}
+
+// DocumentGroups lists the folders with documents matching status and query
+// (substring of the path), plus the document count per status.
+func (s *AppService) DocumentGroups(status, query string) (DocOverview, error) {
+	c, err := s.current()
+	if err != nil {
+		return DocOverview{}, err
+	}
+	counts, err := c.st.DocumentCounts(s.appCtx)
+	if err != nil {
+		return DocOverview{}, err
+	}
+	dirs, err := c.st.DocumentDirs(s.appCtx, store.DocFilter{Status: status, Query: strings.TrimSpace(query)})
+	if err != nil {
+		return DocOverview{}, err
+	}
+	out := DocOverview{Counts: counts, Groups: make([]DocGroup, 0, len(dirs))}
+	for _, d := range dirs {
+		out.Groups = append(out.Groups, DocGroup{Dir: displayPath(d.Dir), FullDir: d.Dir, Count: d.Count})
+	}
+	return out, nil
+}
+
+// DocumentPage returns page number page (from 0) of the documents in a folder
+// that match status and query, DocPageSize at a time.
+func (s *AppService) DocumentPage(fullDir, status, query string, page int) ([]Document, error) {
+	c, err := s.current()
+	if err != nil {
+		return nil, err
+	}
+	docs, err := c.st.DocumentsIn(s.appCtx, fullDir, store.DocFilter{Status: status, Query: strings.TrimSpace(query)},
+		max(page, 0)*DocPageSize, DocPageSize)
+	if err != nil {
+		return nil, err
+	}
+	names := s.collectionNames(c)
+	out := make([]Document, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, toDocument(d, names))
 	}
 	return out, nil
 }

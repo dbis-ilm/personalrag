@@ -1,6 +1,6 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Events } from '@wailsio/runtime'
-import { AppService, Collection, Document, Folder } from '../../bindings/github.com/dbis-ilm/personalrag'
+import { AppService, Collection, DocOverview, Document, Folder } from '../../bindings/github.com/dbis-ilm/personalrag'
 import Icon from '../components/Icon'
 import { toast } from '../components/Toasts'
 import { DocScope, errorText } from '../App'
@@ -85,21 +85,105 @@ function NotesEditor({ c, onDone }: { c: Collection; onDone: () => void }) {
   )
 }
 
+const PAGE = 20 // matches AppService.DocPageSize
+
+// FolderDocs lists one page of a folder's documents as table rows, with a
+// pager when the folder holds more than one page.
+function FolderDocs({ dir, count, status, query, version, onAskDocument }: {
+  dir: string; count: number; status: string; query: string; version: number; onAskDocument: (doc: DocScope) => void
+}) {
+  const [page, setPage] = useState(0)
+  const [docs, setDocs] = useState<Document[]>([])
+  const [textFor, setTextFor] = useState('') // document whose extracted text is open
+  const pages = Math.max(1, Math.ceil(count / PAGE))
+  const cur = Math.min(page, pages - 1)
+
+  useEffect(() => {
+    let off = false
+    AppService.DocumentPage(dir, status, query, cur).then((v) => !off && setDocs(v ?? [])).catch(console.error)
+    return () => { off = true }
+  }, [dir, status, query, cur, version])
+
+  const act = (p: Promise<void>, ok?: string) => p.then(() => ok && toast(ok)).catch((e) => toast(errorText(e), 'error'))
+
+  return (
+    <>
+              {docs.map((d) => (
+                <Fragment key={d.fullPath}>
+                <tr>
+                  <td>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{d.name}</span>
+                    </div>
+                  </td>
+                  <td>{d.collection}</td>
+                  <td style={{ color: 'var(--text-2)' }}>{d.format}{d.chunks > 0 && <div className="muted" style={{ fontSize: 12 }}>{t('src.chunks', { count: d.chunks })}</div>}</td>
+                  <td style={{ color: 'var(--text-2)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{fmtDate(d.modTime)}</td>
+                  <td>
+                    <span className={`chip kind-${d.status}`}><span className="chip-dot" />{STATUS[d.status] ? t(STATUS[d.status].label) : d.status}</span>
+                    {d.note && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{note(d.note)}</div>}
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                    {STATUS[d.status]?.action && (
+                      <button type="button" className="btn btn-sm" onClick={() => act(AppService.Reindex(d.fullPath), t('src.reindexing', { name: d.name }))}>{t(STATUS[d.status].action!)}</button>
+                    )}
+                    {d.status === 'ok' && hasTextView(d.name) && (
+                      <button type="button" className="btn btn-sm" aria-expanded={textFor === d.fullPath} onClick={() => setTextFor(textFor === d.fullPath ? '' : d.fullPath)}>
+                        {textFor === d.fullPath ? t('src.hideText') : t('src.showText')}
+                      </button>
+                    )}
+                    {d.status === 'ok' && (
+                      <button type="button" className="btn btn-sm" onClick={() => onAskDocument({ id: d.id, name: d.name })}>{t('ask.askDocument')}</button>
+                    )}
+                    <button type="button" className="btn btn-sm" onClick={() => act(AppService.RevealDocument(d.fullPath))}>{isMac ? t('src.inFinder') : t('src.inExplorer')}</button>
+                    </div>
+                  </td>
+                </tr>
+                {textFor === d.fullPath && (
+                  <tr><td colSpan={6} className="extracted-cell"><ExtractedText path={d.fullPath} /></td></tr>
+                )}
+                </Fragment>
+              ))}
+      {pages > 1 && (
+        <tr>
+          <td colSpan={6}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+              <span className="muted" style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                {t('src.pageRange', { from: cur * PAGE + 1, to: Math.min((cur + 1) * PAGE, count), total: count })}
+              </span>
+              <button type="button" className="btn btn-sm" disabled={cur === 0} onClick={() => setPage(cur - 1)}>{t('src.prev')}</button>
+              <button type="button" className="btn btn-sm" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>{t('src.next')}</button>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
 export default function SourcesView({ onAddFolder, onAskDocument }: { onAddFolder: () => void; onAskDocument: (doc: DocScope) => void }) {
   const [folders, setFolders] = useState<Folder[]>([])
   const [collections, setCollections] = useState<Collection[]>([])
-  const [all, setAll] = useState<Document[]>([])
+  const [overview, setOverview] = useState<DocOverview>({ counts: {}, groups: [] })
   const [filter, setFilter] = useState('')
   const [query, setQuery] = useState('')
+  const [dq, setDq] = useState('') // query, once typing paused
+  const [open, setOpen] = useState<Record<string, boolean>>({}) // folders opened or closed by the user
+  const [version, setVersion] = useState(0) // bumps when sources changed, so open folders reload
   const [confirm, setConfirm] = useState('')
   const [notesFor, setNotesFor] = useState('') // folder path whose notes editor is open
-  const [textFor, setTextFor] = useState('') // document whose extracted text is open
+
+  useEffect(() => {
+    const id = setTimeout(() => setDq(query.trim()), 250)
+    return () => clearTimeout(id)
+  }, [query])
 
   const reload = useCallback(() => {
     AppService.Folders().then((v) => setFolders(v ?? [])).catch(console.error)
     AppService.Collections().then((v) => setCollections(v ?? [])).catch(console.error)
-    AppService.Documents('').then((v) => setAll(v ?? [])).catch(console.error)
-  }, [])
+    AppService.DocumentGroups(filter, dq).then((v) => { setOverview(v); setVersion((n) => n + 1) }).catch(console.error)
+  }, [filter, dq])
 
   useEffect(() => {
     reload()
@@ -107,15 +191,9 @@ export default function SourcesView({ onAddFolder, onAskDocument }: { onAddFolde
     return () => off()
   }, [reload])
 
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { '': all.length }
-    for (const d of all) c[d.status] = (c[d.status] ?? 0) + 1
-    return c
-  }, [all])
-
-  const q = query.trim().toLowerCase()
-  const docs = all.filter((d) => (!filter || d.status === filter) && (!q || `${d.name} ${d.dir}`.toLowerCase().includes(q)))
-  const shown = docs.slice(0, 500)
+  const counts = overview.counts
+  const total = Object.values(counts).reduce<number>((x, y) => x + (y ?? 0), 0)
+  const groups = overview.groups
 
   const act = (p: Promise<void>, ok?: string) => p.then(() => ok && toast(ok)).catch((e) => toast(errorText(e), 'error'))
 
@@ -181,7 +259,7 @@ export default function SourcesView({ onAddFolder, onAskDocument }: { onAddFolde
             <div role="group" aria-label={t('src.filter')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {FILTERS.filter((id) => !id || counts[id]).map((id) => (
                 <button key={id || 'all'} type="button" className="filter-pill" aria-pressed={filter === id} onClick={() => setFilter(id)}>
-                  {id ? t(STATUS[id].label) : t('common.all')} <span style={{ opacity: 0.7, fontVariantNumeric: 'tabular-nums' }}>{counts[id] ?? 0}</span>
+                  {id ? t(STATUS[id].label) : t('common.all')} <span style={{ opacity: 0.7, fontVariantNumeric: 'tabular-nums' }}>{(id ? counts[id] : total) ?? 0}</span>
                 </button>
               ))}
             </div>
@@ -196,54 +274,33 @@ export default function SourcesView({ onAddFolder, onAskDocument }: { onAddFolde
                 <tr><th>{t('src.colDocument')}</th><th>{t('src.colCollection')}</th><th>{t('src.colFormat')}</th><th>{t('src.colModified')}</th><th>{t('src.colStatus')}</th><th style={{ textAlign: 'right' }}>{t('src.colActions')}</th></tr>
               </thead>
               <tbody>
-                {shown.map((d) => (
-                  <Fragment key={d.fullPath}>
-                  <tr>
-                    <td>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <span style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{d.name}</span>
-                        <span className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{d.dir}</span>
-                      </div>
-                    </td>
-                    <td>{d.collection}</td>
-                    <td style={{ color: 'var(--text-2)' }}>{d.format}{d.chunks > 0 && <div className="muted" style={{ fontSize: 12 }}>{t('src.chunks', { count: d.chunks })}</div>}</td>
-                    <td style={{ color: 'var(--text-2)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{fmtDate(d.modTime)}</td>
-                    <td>
-                      <span className={`chip kind-${d.status}`}><span className="chip-dot" />{STATUS[d.status] ? t(STATUS[d.status].label) : d.status}</span>
-                      {d.note && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{note(d.note)}</div>}
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                      {STATUS[d.status]?.action && (
-                        <button type="button" className="btn btn-sm" onClick={() => act(AppService.Reindex(d.fullPath), t('src.reindexing', { name: d.name }))}>{t(STATUS[d.status].action!)}</button>
-                      )}
-                      {d.status === 'ok' && hasTextView(d.name) && (
-                        <button type="button" className="btn btn-sm" aria-expanded={textFor === d.fullPath} onClick={() => setTextFor(textFor === d.fullPath ? '' : d.fullPath)}>
-                          {textFor === d.fullPath ? t('src.hideText') : t('src.showText')}
-                        </button>
-                      )}
-                      {d.status === 'ok' && (
-                        <button type="button" className="btn btn-sm" onClick={() => onAskDocument({ id: d.id, name: d.name })}>{t('ask.askDocument')}</button>
-                      )}
-                      <button type="button" className="btn btn-sm" onClick={() => act(AppService.RevealDocument(d.fullPath))}>{isMac ? t('src.inFinder') : t('src.inExplorer')}</button>
-                      </div>
-                    </td>
-                  </tr>
-                  {textFor === d.fullPath && (
-                    <tr><td colSpan={6} className="extracted-cell"><ExtractedText path={d.fullPath} /></td></tr>
-                  )}
-                  </Fragment>
-                ))}
-                {docs.length === 0 && (
+                {groups.map((g) => {
+                  const isOpen = open[g.fullDir] ?? groups.length === 1
+                  return (
+                    <Fragment key={g.fullDir}>
+                      <tr className="group-row">
+                        <td colSpan={6}>
+                          <button type="button" className="btn btn-sm" aria-expanded={isOpen} style={{ width: '100%', justifyContent: 'flex-start', gap: 8 }}
+                            onClick={() => setOpen({ ...open, [g.fullDir]: !isOpen })}>
+                            <Icon name="folder" size={14} />
+                            <span style={{ fontWeight: 600, overflowWrap: 'anywhere', textAlign: 'left', flex: 1 }}>{g.dir}</span>
+                            <span className="muted" style={{ fontVariantNumeric: 'tabular-nums' }}>{t('src.files', { count: g.count })}</span>
+                          </button>
+                        </td>
+                      </tr>
+                      {isOpen && <FolderDocs dir={g.fullDir} count={g.count} status={filter} query={dq} version={version} onAskDocument={onAskDocument} />}
+                    </Fragment>
+                  )
+                })}
+                {groups.length === 0 && (
                   <tr><td colSpan={6} className="muted" style={{ textAlign: 'center', padding: 24 }}>
-                    {all.length === 0 ? t('src.noDocs') : t('src.noMatch')}
+                    {total === 0 ? t('src.noDocs') : t('src.noMatch')}
                   </td></tr>
                 )}
               </tbody>
             </table>
           </div>
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-            {docs.length > shown.length && `${t('src.truncated', { shown: shown.length, total: docs.length })} `}
             {t('src.supported')}
           </p>
         </section>

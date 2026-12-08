@@ -15,10 +15,12 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/firebase/genkit/go/ai"
 
@@ -751,6 +753,103 @@ func (s *Store) Documents(ctx context.Context, collectionID, status string) ([]D
 			return nil, err
 		}
 		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// DocFilter narrows the document list: by status and by a lower-case
+// substring of the path (both optional).
+type DocFilter struct {
+	Status string
+	Query  string
+}
+
+func (f DocFilter) where() (string, []any) {
+	var q string
+	var args []any
+	if f.Status != "" {
+		q += ` AND status = ?`
+		args = append(args, f.Status)
+	}
+	if f.Query != "" {
+		q += ` AND instr(lower(path), ?) > 0`
+		args = append(args, strings.ToLower(f.Query))
+	}
+	return q, args
+}
+
+// DirCount is a folder and the number of matching documents directly in it.
+type DirCount struct {
+	Dir   string
+	Count int
+}
+
+// DocumentDirs groups the matching documents by their folder, sorted by path.
+func (s *Store) DocumentDirs(ctx context.Context, f DocFilter) ([]DirCount, error) {
+	w, args := f.where()
+	rows, err := s.db.QueryContext(ctx, `SELECT path FROM documents WHERE 1 = 1`+w+` ORDER BY path`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DirCount
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		dir := filepath.Dir(p)
+		if n := len(out); n > 0 && out[n-1].Dir == dir {
+			out[n-1].Count++
+		} else {
+			out = append(out, DirCount{Dir: dir, Count: 1})
+		}
+	}
+	return out, rows.Err()
+}
+
+// DocumentsIn returns one page of the matching documents that lie directly
+// in dir (not in its subfolders), ordered by path.
+func (s *Store) DocumentsIn(ctx context.Context, dir string, f DocFilter, offset, limit int) ([]Document, error) {
+	sep := string(filepath.Separator)
+	prefix := strings.TrimSuffix(dir, sep) + sep
+	// Range over the unique path index; sep is ASCII, so +1 ends the prefix.
+	upper := prefix[:len(prefix)-1] + string(prefix[len(prefix)-1]+1)
+	w, args := f.where()
+	q := `SELECT ` + docCols + ` FROM documents WHERE path >= ? AND path < ?
+		AND instr(substr(path, ?), ?) = 0` + w + ` ORDER BY path LIMIT ? OFFSET ?`
+	args = append([]any{prefix, upper, utf8.RuneCountInString(prefix) + 1, sep}, append(args, limit, offset)...)
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Document
+	for rows.Next() {
+		d, err := scanDoc(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// DocumentCounts returns the number of documents per status.
+func (s *Store) DocumentCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT status, count(*) FROM documents GROUP BY status`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var st string
+		var n int
+		if err := rows.Scan(&st, &n); err != nil {
+			return nil, err
+		}
+		out[st] = n
 	}
 	return out, rows.Err()
 }
