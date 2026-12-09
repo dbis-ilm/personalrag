@@ -322,6 +322,14 @@ mark.term { background: transparent; color: var(--accent-text); font-weight: 650
 .about-facts div { display: grid; grid-template-columns: 9.5em 1fr; gap: 10px; }
 .about-facts dt { color: var(--muted); }
 .about-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.period-body { display: flex; flex-direction: column; gap: 12px; padding: 24px; }
+.period-body h1 { margin: 0; font-size: 20px; }
+.period-body .lead { margin: 0; }
+.period-options { display: flex; flex-direction: column; gap: 4px; }
+.period-option { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.period-option:hover { background: var(--hover, rgba(127,127,127,.1)); }
+.period-count { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.period-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .about-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 6px; }
 .about-legal { margin: 2px 0 0; font-size: 11.5px; }
 .about-actions { display: flex; justify-content: flex-end; gap: 8px; width: 100%; margin-top: 8px; }

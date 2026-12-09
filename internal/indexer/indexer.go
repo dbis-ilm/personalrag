@@ -74,7 +74,8 @@ type Indexer struct {
 	wake     chan struct{}
 	collName map[string]string
 	scanning sync.Mutex
-	excludes []string // user patterns, matched against file and folder names
+	sent     map[string]sentDate // mail dates already read, guarded by scanning
+	excludes []string            // user patterns, matched against file and folder names
 	watch    *watcher.Watcher
 }
 
@@ -84,7 +85,7 @@ type Indexer struct {
 func New(g *genkit.Genkit, st *store.Store, onProgress func(Progress), onChange func()) *Indexer {
 	ix := &Indexer{
 		st: st, onProgress: onProgress, onChange: onChange,
-		queued: map[string]bool{}, wake: make(chan struct{}, 1), collName: map[string]string{},
+		queued: map[string]bool{}, sent: map[string]sentDate{}, wake: make(chan struct{}, 1), collName: map[string]string{},
 	}
 	ix.flow = genkit.DefineFlow(g, "indexFile", func(ctx context.Context, in fileInput) (fileResult, error) {
 		paras, ocred, err := ingest.Extract(ctx, in.Path)
@@ -190,6 +191,23 @@ func (ix *Indexer) Enqueue(paths []string, collectionID string, front bool) {
 	ix.signal()
 }
 
+// Forget drops the queued files of a removed collection, so the worker
+// does not keep indexing into it.
+func (ix *Indexer) Forget(collectionID string) {
+	ix.mu.Lock()
+	kept := ix.queue[:0]
+	for _, j := range ix.queue {
+		if j.collectionID == collectionID {
+			delete(ix.queued, j.path)
+			continue
+		}
+		kept = append(kept, j)
+	}
+	ix.queue = kept
+	ix.mu.Unlock()
+	ix.emit()
+}
+
 func (ix *Indexer) SetPaused(p bool) {
 	ix.mu.Lock()
 	ix.paused = p
@@ -273,7 +291,7 @@ func (ix *Indexer) ScanCollection(ctx context.Context, c store.Collection) error
 				return ctx.Err()
 			}
 			if d.IsDir() {
-				if path != root && (ingest.SkipDir(d.Name()) || ix.excluded(d.Name())) {
+				if path != root && (ingest.SkipDir(d.Name()) || ingest.InMailAttachments(root, path) || ix.excluded(d.Name())) {
 					return fs.SkipDir
 				}
 				return nil
@@ -282,7 +300,7 @@ func (ix *Indexer) ScanCollection(ctx context.Context, c store.Collection) error
 				return nil
 			}
 			info, err := d.Info()
-			if err != nil || info.Size() > ingest.MaxFileSize {
+			if err != nil || info.Size() > ingest.MaxFileSize || !ix.inPeriod(path, info, c.Since) {
 				return nil
 			}
 			seen[path] = true
@@ -445,10 +463,10 @@ func (ix *Indexer) changed(ctx context.Context, reported []string) (rescan map[s
 	todo := map[string][]string{}
 	changed := false
 	for _, p := range reported {
-		root, collID := "", ""
+		root, collID, since := "", "", int64(0)
 		for _, f := range folders {
 			if paths.Within(p, f.Path) && len(f.Path) > len(root) {
-				root, collID = f.Path, f.CollectionID
+				root, collID, since = f.Path, f.CollectionID, f.Since
 			}
 		}
 		if root == "" || ix.skipped(root, p) {
@@ -474,6 +492,15 @@ func (ix *Indexer) changed(ctx context.Context, reported []string) (rescan map[s
 		if !ingest.Supported(p) || info.Size() > ingest.MaxFileSize {
 			continue
 		}
+		if !ix.inPeriod(p, info, since) {
+			// A file that moved out of the period leaves the index.
+			n, err := ix.removeUnder(ctx, collID, p)
+			if err != nil {
+				return nil, err
+			}
+			changed = changed || n > 0
+			continue
+		}
 		doc, known, err := ix.st.DocumentByPath(ctx, p)
 		if err != nil {
 			return nil, err
@@ -496,12 +523,47 @@ func (ix *Indexer) changed(ctx context.Context, reported []string) (rescan map[s
 	return rescan, nil
 }
 
+// inPeriod reports whether a file is as recent as a collection's period
+// (since, unix seconds; 0 = no limit) asks. A mail counts by its Date header,
+// other files by their modification time. Reading a header costs a file open,
+// so the result is kept per file until its size or mtime changes.
+// Callers hold ix.scanning.
+func (ix *Indexer) inPeriod(path string, info fs.FileInfo, since int64) bool {
+	if since <= 0 {
+		return true
+	}
+	t := info.ModTime().Unix()
+	if ingest.Format(path) == "Mail" {
+		key := sentKey{info.Size(), t}
+		if c, ok := ix.sent[path]; ok && c.key == key {
+			return c.date >= since
+		}
+		date := t // a mail without a readable Date falls back to the file time
+		if d, ok := ingest.MailDate(path); ok {
+			date = d.Unix()
+		}
+		ix.sent[path] = sentDate{key, date}
+		t = date
+	}
+	return t >= since
+}
+
+type sentKey struct{ size, mtime int64 }
+
+type sentDate struct {
+	key  sentKey
+	date int64
+}
+
 // skipped reports whether p, below root, lies in a skipped or excluded
 // folder or is a skipped or excluded file.
 func (ix *Indexer) skipped(root, p string) bool {
 	rel, err := filepath.Rel(root, p)
 	if err != nil || rel == "." {
 		return false
+	}
+	if ingest.InMailAttachments(root, p) {
+		return true
 	}
 	parts := strings.Split(rel, string(filepath.Separator))
 	for i, name := range parts {

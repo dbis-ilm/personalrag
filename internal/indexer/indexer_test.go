@@ -2,8 +2,10 @@ package indexer
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -339,5 +341,158 @@ func TestScannedPDF(t *testing.T) {
 	hits, err := st.KeywordSearch(ctx, "Kündigungsfrist", 5, "s", store.GermanStopWords)
 	if err != nil || len(hits) == 0 || !strings.HasPrefix(hits[0].Pages, "1") { // the small fixture's pages share a chunk: "1-2"
 		t.Fatalf("recognised text not searchable with its page: %+v, %v", hits, err)
+	}
+}
+
+func TestPeriod(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "Mail")
+	now := time.Now()
+	for name, age := range map[string]time.Duration{"neu.md": 24 * time.Hour, "mittel.md": 90 * 24 * time.Hour, "alt.md": 400 * 24 * time.Hour} {
+		p := filepath.Join(root, name)
+		write(t, p, "# "+name+"\n\nInhalt von "+name+".\n")
+		if err := os.Chtimes(p, now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	st, err := store.Open(filepath.Join(dir, "index.db"), testutil.FakeEmbedder{}, "fake", testutil.FakeDim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	coll := store.Collection{ID: "m", Name: "Mail", Color: "#000", Folders: []string{root}, Since: now.AddDate(0, -3, 0).Unix()}
+	if err := st.CreateCollection(ctx, coll); err != nil {
+		t.Fatal(err)
+	}
+	ix := New(genkit.Init(ctx), st, nil, nil)
+	go ix.Run(ctx)
+
+	names := func() []string {
+		t.Helper()
+		docs, _ := st.Documents(ctx, "m", "")
+		var out []string
+		for _, d := range docs {
+			out = append(out, filepath.Base(d.Path))
+		}
+		return out
+	}
+	scan := func(since int64) {
+		t.Helper()
+		if err := st.SetCollectionSince(ctx, "m", since); err != nil {
+			t.Fatal(err)
+		}
+		coll.Since = since
+		if err := ix.ScanCollection(ctx, coll); err != nil {
+			t.Fatal(err)
+		}
+		waitIdle(t, ix)
+	}
+
+	if err := ix.ScanCollection(ctx, coll); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ix)
+	if got := names(); !reflect.DeepEqual(got, []string{"mittel.md", "neu.md"}) {
+		t.Fatalf("3 months: %v", got)
+	}
+
+	scan(0) // widened: the old file is indexed now
+	if got := names(); len(got) != 3 {
+		t.Fatalf("all: %v", got)
+	}
+	scan(now.AddDate(0, -1, 0).Unix()) // narrowed: older files leave the index
+	if got := names(); !reflect.DeepEqual(got, []string{"neu.md"}) {
+		t.Fatalf("1 month: %v", got)
+	}
+
+	// The watcher path applies the period too.
+	old := filepath.Join(root, "alt.md")
+	if err := ix.Changed(ctx, []string{old}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ix)
+	if got := names(); !reflect.DeepEqual(got, []string{"neu.md"}) {
+		t.Fatalf("watched old file was indexed: %v", got)
+	}
+}
+
+// Mail.app rewrites .emlx files, so their file time says nothing: the Date
+// header decides.
+func TestPeriodUsesMailDate(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "Mail")
+	now := time.Now()
+	emlx := func(name string, sent time.Time) {
+		msg := "From: a@b.de\r\nDate: " + sent.Format(time.RFC1123Z) + "\r\nSubject: " + name + "\r\n\r\nInhalt " + name + "\r\n"
+		write(t, filepath.Join(root, name), fmt.Sprintf("%d\n%s<?xml version=\"1.0\"?><plist></plist>\n", len(msg), msg))
+	}
+	emlx("neu.emlx", now.AddDate(0, 0, -5))
+	emlx("alt.emlx", now.AddDate(-3, 0, 0))
+	// Both files were just written (file time = now); also make one look old.
+	old := now.AddDate(-5, 0, 0)
+	if err := os.Chtimes(filepath.Join(root, "neu.emlx"), old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := store.Open(filepath.Join(dir, "index.db"), testutil.FakeEmbedder{}, "fake", testutil.FakeDim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	coll := store.Collection{ID: "m", Name: "Mail", Color: "#000", Folders: []string{root}, Since: now.AddDate(-1, 0, 0).Unix()}
+	if err := st.CreateCollection(ctx, coll); err != nil {
+		t.Fatal(err)
+	}
+	ix := New(genkit.Init(ctx), st, nil, nil)
+	go ix.Run(ctx)
+	if err := ix.ScanCollection(ctx, coll); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ix)
+
+	docs, _ := st.Documents(ctx, "m", "")
+	if len(docs) != 1 || filepath.Base(docs[0].Path) != "neu.emlx" {
+		t.Fatalf("want only the recent mail (old file time, new Date), got %+v", docs)
+	}
+}
+
+// Apple Mail keeps attachments as separate files under "Attachments"; they
+// are not indexed, the messages are.
+func TestMailAttachmentsSkipped(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "V10")
+	msg := "From: a@b.de\r\nSubject: Hallo\r\n\r\nText\r\n"
+	write(t, filepath.Join(root, "A", "Inbox.mbox", "U", "Data", "1", "Messages", "7.emlx"),
+		fmt.Sprintf("%d\n%s<?xml version=\"1.0\"?><plist></plist>\n", len(msg), msg))
+	write(t, filepath.Join(root, "A", "Inbox.mbox", "U", "Data", "Attachments", "7", "2", "anhang.md"), "# Anhang\n\nText\n")
+
+	st, err := store.Open(filepath.Join(dir, "index.db"), testutil.FakeEmbedder{}, "fake", testutil.FakeDim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	coll := store.Collection{ID: "m", Name: "Mail", Color: "#000", Folders: []string{root}}
+	if err := st.CreateCollection(ctx, coll); err != nil {
+		t.Fatal(err)
+	}
+	ix := New(genkit.Init(ctx), st, nil, nil)
+	go ix.Run(ctx)
+	if err := ix.ScanCollection(ctx, coll); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ix)
+	docs, _ := st.Documents(ctx, "m", "")
+	if len(docs) != 1 || filepath.Base(docs[0].Path) != "7.emlx" {
+		t.Fatalf("want only the message, got %+v", docs)
+	}
+	if !ix.skipped(root, filepath.Join(filepath.Dir(docs[0].Path), "..", "..", "Attachments", "7", "2", "anhang.md")) {
+		t.Error("the watcher must skip attachments too")
 	}
 }

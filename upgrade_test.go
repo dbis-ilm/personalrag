@@ -31,7 +31,7 @@ func TestUpgradeFromPrototype(t *testing.T) {
 		t.Fatalf("open legacy history: %v", err)
 	}
 
-	for comp, want := range map[string]int{"index": 6, "history": 2} {
+	for comp, want := range map[string]int{"index": 7, "history": 2} {
 		if v, _ := migrate.Version(ctx, st.DB(), comp); v != want {
 			t.Errorf("%s version = %d, want %d", comp, v, want)
 		}

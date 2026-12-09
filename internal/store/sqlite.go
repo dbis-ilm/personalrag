@@ -82,6 +82,12 @@ type Collection struct {
 	// (style, terms); they never override the prompts' rules.
 	Instructions string
 	DocCount     int
+	// Since limits the collection to files modified at or after this time
+	// (unix seconds; mails count by their Date header); 0 means all. Mail
+	// archives are too big to take whole.
+	Since int64
+	// Mail is set when the collection holds Apple Mail messages.
+	Mail bool
 }
 
 type Document struct {
@@ -224,6 +230,18 @@ var indexSteps = []migrate.Step{
 	// (letterhead name and date), page-count footers dropped from two-page
 	// documents, page breaks kept after footers of appended slide decks.
 	{Version: 6, Name: "re-index PDFs: spacing and footers", Up: reindexPDFs},
+	// Only files modified since this time (unix seconds) are indexed; 0 = all.
+	{Version: 7, Name: "collection period", Up: func(ctx context.Context, tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('collections') WHERE name = 'since'`).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			_, err := tx.ExecContext(ctx, `ALTER TABLE collections ADD COLUMN since INTEGER NOT NULL DEFAULT 0`)
+			return err
+		}
+		return nil
+	}},
 }
 
 // reindexPDFs queues indexed PDFs again and drops their cached extract
@@ -566,8 +584,9 @@ func (s *Store) Chunk(ctx context.Context, id int64) (Hit, error) {
 // ---- Collections ----
 
 func (s *Store) Collections(ctx context.Context) ([]Collection, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.name, c.color, c.shared_agents, c.instructions,
-		(SELECT count(*) FROM documents d WHERE d.collection_id = c.id)
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.name, c.color, c.shared_agents, c.instructions, c.since,
+		(SELECT count(*) FROM documents d WHERE d.collection_id = c.id),
+		EXISTS(SELECT 1 FROM documents d WHERE d.collection_id = c.id AND d.format = 'Mail')
 		FROM collections c ORDER BY c.created_at`)
 	if err != nil {
 		return nil, err
@@ -575,7 +594,7 @@ func (s *Store) Collections(ctx context.Context) ([]Collection, error) {
 	var out []Collection
 	for rows.Next() {
 		var c Collection
-		if err := rows.Scan(&c.ID, &c.Name, &c.Color, &c.SharedWithAgents, &c.Instructions, &c.DocCount); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Color, &c.SharedWithAgents, &c.Instructions, &c.Since, &c.DocCount, &c.Mail); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -617,8 +636,8 @@ func (s *Store) CreateCollection(ctx context.Context, c Collection) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO collections(id, name, color, shared_agents, instructions, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		c.ID, c.Name, c.Color, c.SharedWithAgents, c.Instructions, time.Now().UnixNano()); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO collections(id, name, color, shared_agents, instructions, since, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.Name, c.Color, c.SharedWithAgents, c.Instructions, c.Since, time.Now().UnixNano()); err != nil {
 		return err
 	}
 	for _, f := range c.Folders {
@@ -632,6 +651,18 @@ func (s *Store) CreateCollection(ctx context.Context, c Collection) error {
 // SetCollectionInstructions stores the user's notes for a collection.
 func (s *Store) SetCollectionInstructions(ctx context.Context, id, text string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE collections SET instructions = ? WHERE id = ?`, text, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("unknown collection %q", id)
+	}
+	return nil
+}
+
+// SetCollectionSince sets the collection's period; the caller rescans.
+func (s *Store) SetCollectionSince(ctx context.Context, id string, since int64) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE collections SET since = ? WHERE id = ?`, since, id)
 	if err != nil {
 		return err
 	}
@@ -662,28 +693,43 @@ func (s *Store) SetCollectionShared(ctx context.Context, id string, shared bool)
 
 // DeleteCollection removes a collection with its documents, chunks and vectors.
 func (s *Store) DeleteCollection(ctx context.Context, id string) error {
-	docs, err := s.Documents(ctx, id, "")
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	for _, d := range docs {
-		if _, err := s.DeleteChunks(ctx, d.ID); err != nil {
+	defer tx.Rollback()
+	// One set-based pass instead of a transaction per document: a mail
+	// collection has hundreds of thousands of them.
+	docs := `(SELECT id FROM documents WHERE collection_id = ?)`
+	chunks := `(SELECT id FROM chunks WHERE document_id IN ` + docs + `)`
+	stmts := []string{
+		`DELETE FROM extract_cache WHERE document_id IN ` + docs,
+		`DELETE FROM chunks_fts WHERE rowid IN ` + chunks,
+	}
+	if s.hasVectorTable(ctx, tx) {
+		stmts = append(stmts, `DELETE FROM chunks_vec WHERE rowid IN `+chunks)
+	}
+	stmts = append(stmts,
+		`DELETE FROM chunks WHERE document_id IN `+docs,
+		`DELETE FROM collections WHERE id = ?`) // cascades to folders and documents
+	for _, q := range stmts {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return err
 		}
 	}
-	_, err = s.db.ExecContext(ctx, `DELETE FROM collections WHERE id = ?`, id)
-	return err
+	return tx.Commit()
 }
 
 // FolderOwner is a watched folder and the collection it belongs to.
 type FolderOwner struct {
 	Path         string
 	CollectionID string
+	Since        int64 // the collection's period, see Collection.Since
 }
 
 // AllFolders lists every watched folder.
 func (s *Store) AllFolders(ctx context.Context) ([]FolderOwner, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT path, collection_id FROM folders`)
+	rows, err := s.db.QueryContext(ctx, `SELECT f.path, f.collection_id, c.since FROM folders f JOIN collections c ON c.id = f.collection_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -691,7 +737,7 @@ func (s *Store) AllFolders(ctx context.Context) ([]FolderOwner, error) {
 	var out []FolderOwner
 	for rows.Next() {
 		var f FolderOwner
-		if err := rows.Scan(&f.Path, &f.CollectionID); err != nil {
+		if err := rows.Scan(&f.Path, &f.CollectionID, &f.Since); err != nil {
 			return nil, err
 		}
 		out = append(out, f)

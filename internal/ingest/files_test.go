@@ -64,3 +64,24 @@ func TestPatterns(t *testing.T) {
 		t.Error("valid pattern refused")
 	}
 }
+
+func TestInMailAttachments(t *testing.T) {
+	p := func(s string) string { return filepath.FromSlash(s) }
+	for _, c := range []struct {
+		root, path string
+		want       bool
+	}{
+		{p("/L/Mail/V10"), p("/L/Mail/V10/A/Inbox.mbox/U/Data/Attachments/1/2/x.pdf"), true},
+		{p("/L/Mail/V10"), p("/L/Mail/V10/A/Inbox.mbox/U/Data/Attachments"), true},
+		{p("/L/Mail/V10"), p("/L/Mail/V10/A/Inbox.mbox/U/Data/1/Messages/7.emlx"), false},
+		{p("/L/Mail/V10/A/Inbox.mbox"), p("/L/Mail/V10/A/Inbox.mbox/U/Data/Attachments/1/x.pdf"), true},
+		{p("/L/Mail/V10/A/Inbox.mbox/U/Data"), p("/L/Mail/V10/A/Inbox.mbox/U/Data/Attachments/1/x.pdf"), true},
+		{p("/Docs"), p("/Docs/Projekt/Attachments/x.pdf"), false},    // not a mail library
+		{p("/Docs"), p("/Docs/Attachments/Inbox.mbox/x.eml"), false}, // Attachments comes before the mbox
+		{p("/L/Mail/V10"), p("/L/Mail/V10/A/Inbox.mbox/U/Data/Attachments2/x"), false},
+	} {
+		if got := InMailAttachments(c.root, c.path); got != c.want {
+			t.Errorf("InMailAttachments(%q, %q) = %v, want %v", c.root, c.path, got, c.want)
+		}
+	}
+}

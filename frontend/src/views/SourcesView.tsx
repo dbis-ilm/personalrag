@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Events } from '@wailsio/runtime'
-import { AppService, Collection, Document, Folder } from '../../bindings/github.com/dbis-ilm/personalrag'
+import { AppService, Collection, Document, Folder, FolderInfo } from '../../bindings/github.com/dbis-ilm/personalrag'
 import Icon from '../components/Icon'
+import PeriodDialog from '../components/PeriodDialog'
 import { toast } from '../components/Toasts'
 import { DocScope, errorText } from '../App'
 import { Key, fmtDate, note, t } from '../i18n'
@@ -94,6 +95,7 @@ export default function SourcesView({ onAddFolder, onAskDocument }: { onAddFolde
   const [confirm, setConfirm] = useState('')
   const [notesFor, setNotesFor] = useState('') // folder path whose notes editor is open
   const [textFor, setTextFor] = useState('') // document whose extracted text is open
+  const [periodFor, setPeriodFor] = useState<{ c: Collection; info: FolderInfo } | null>(null) // mail folder whose period is edited
 
   const reload = useCallback(() => {
     AppService.Folders().then((v) => setFolders(v ?? [])).catch(console.error)
@@ -154,9 +156,14 @@ export default function SourcesView({ onAddFolder, onAskDocument }: { onAddFolde
                   <span className="tag">{f.collection}</span>
                   <span className="tag">{t('src.files', { count: f.files })}</span>
                   {c?.instructions && <span className="tag">{t('src.notesSet')}</span>}
+                  {c && c.since > 0 && <span className="tag">{t('src.since', { date: fmtDate(c.since * 1000) })}</span>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span className={`text-${f.stateKind}`} style={{ fontSize: 12, fontWeight: 600, flex: 1 }}>{folderState(f)}</span>
+                  {c && (c.mail || c.since > 0) && (
+                    <button type="button" className="btn btn-sm"
+                      onClick={() => AppService.InspectFolder(f.path).then((info) => setPeriodFor({ c, info })).catch((e) => toast(errorText(e), 'error'))}>{t('src.period')}</button>
+                  )}
                   {c && notesFor !== f.path && (
                     <button type="button" className="btn btn-sm" onClick={() => setNotesFor(f.path)}>{t('src.notes')}</button>
                   )}
@@ -248,6 +255,13 @@ export default function SourcesView({ onAddFolder, onAskDocument }: { onAddFolde
           </p>
         </section>
       </div>
+      <PeriodDialog info={periodFor?.info ?? null} since={periodFor?.c.since ?? 0} confirmLabel={t('period.apply')}
+        onCancel={() => setPeriodFor(null)}
+        onConfirm={(since) => {
+          const id = periodFor?.c.id
+          setPeriodFor(null)
+          if (id) act(AppService.SetCollectionSince(id, since))
+        }} />
     </div>
   )
 }

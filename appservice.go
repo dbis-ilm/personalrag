@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -97,6 +98,8 @@ type Collection struct {
 	SharedWithAgents bool     `json:"sharedWithAgents"`
 	Folders          []string `json:"folders"`
 	Instructions     string   `json:"instructions"`
+	Since            int64    `json:"since"` // only files modified since then (unix seconds), 0 = all
+	Mail             bool     `json:"mail"`  // holds Apple Mail messages
 }
 
 // ConversationSummary is one entry of the persistent chat history.
@@ -657,26 +660,133 @@ func (s *AppService) Collections() ([]Collection, error) {
 	}
 	out := make([]Collection, len(colls))
 	for i, cl := range colls {
-		out[i] = Collection{ID: cl.ID, Name: cl.Name, Color: cl.Color, DocCount: cl.DocCount, SharedWithAgents: cl.SharedWithAgents, Folders: cl.Folders, Instructions: cl.Instructions}
+		out[i] = Collection{ID: cl.ID, Name: cl.Name, Color: cl.Color, DocCount: cl.DocCount, SharedWithAgents: cl.SharedWithAgents, Folders: cl.Folders, Instructions: cl.Instructions, Since: cl.Since, Mail: cl.Mail}
 	}
 	return out, nil
 }
 
-// AddFolder asks for a folder and turns it into a new collection. An empty
-// ID in the result means the dialog was cancelled.
-func (s *AppService) AddFolder() (Collection, error) {
+// ChooseFolder asks for a folder and checks that it can be added. An empty
+// result means the dialog was cancelled.
+func (s *AppService) ChooseFolder() (string, error) {
 	path, err := application.Get().Dialog.OpenFile().
 		CanChooseDirectories(true).CanChooseFiles(false).
+		ShowHiddenFiles(true). // ~/Library, where Apple Mail keeps its messages, is hidden
 		SetTitle(i18n.T("dialog.addFolder")).SetButtonText(i18n.T("dialog.add")).
 		PromptForSingleSelection()
 	if err != nil || path == "" {
-		return Collection{}, err
+		return "", err
 	}
-	return s.AddFolderPath(path)
+	c, err := s.current()
+	if err != nil {
+		return "", err
+	}
+	path = paths.Canonical(path)
+	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
+		return "", i18n.Errorf("folder.notADir", path)
+	}
+	return path, s.checkOverlap(c, path)
+}
+
+// PeriodCount is the number of mails modified within the last Months months.
+type PeriodCount struct {
+	Months int `json:"months"`
+	Count  int `json:"count"`
+}
+
+// FolderInfo describes the mail in a folder, so the user can limit it to a
+// period. Mails is 0 for a folder without Apple Mail messages.
+type FolderInfo struct {
+	Path    string        `json:"path"`
+	Mails   int           `json:"mails"`
+	Oldest  int64         `json:"oldest"` // unix seconds, 0 if no mails
+	Periods []PeriodCount `json:"periods"`
+}
+
+var mailPeriods = []int{1, 3, 6, 12, 24}
+
+// InspectFolder counts the Apple Mail messages in a folder, in total and per
+// period, by the Date header of each message (the file time is unreliable:
+// Mail.app rewrites files). A mail without a readable Date counts by its
+// file time.
+func (s *AppService) InspectFolder(path string) (FolderInfo, error) {
+	type mailFile struct {
+		path  string
+		mtime int64
+	}
+	var files []mailFile
+	err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return nil // unreadable entries are skipped, as in a scan
+		case s.appCtx.Err() != nil:
+			return s.appCtx.Err()
+		case d.IsDir():
+			if p != path && ingest.SkipDir(d.Name()) {
+				return fs.SkipDir
+			}
+			return nil
+		case ingest.SkipFile(d.Name()) || ingest.Format(p) != "Mail":
+			return nil
+		}
+		if fi, err := d.Info(); err == nil {
+			files = append(files, mailFile{p, fi.ModTime().Unix()})
+		}
+		return nil
+	})
+	if err != nil {
+		return FolderInfo{}, err
+	}
+
+	// Reading the headers of a whole archive is I/O bound: do it in parallel.
+	dates := make([]int64, len(files))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				dates[i] = files[i].mtime
+				if t, ok := ingest.MailDate(files[i].path); ok {
+					dates[i] = t.Unix()
+				}
+			}
+		}()
+	}
+	for i := range files {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+
+	info := FolderInfo{Path: path, Mails: len(files), Periods: make([]PeriodCount, len(mailPeriods))}
+	now := time.Now()
+	cutoffs := make([]int64, len(mailPeriods))
+	for i, m := range mailPeriods {
+		cutoffs[i] = now.AddDate(0, -m, 0).Unix()
+		info.Periods[i].Months = m
+	}
+	for _, d := range dates {
+		if info.Oldest == 0 || d < info.Oldest {
+			info.Oldest = d
+		}
+		for i, c := range cutoffs {
+			if d >= c {
+				info.Periods[i].Count++
+			}
+		}
+	}
+	return info, nil
 }
 
 // AddFolderPath creates a collection for a folder and starts indexing it.
 func (s *AppService) AddFolderPath(path string) (Collection, error) {
+	return s.AddFolderSince(path, 0)
+}
+
+// AddFolderSince is AddFolderPath limited to files modified since the given
+// time (unix seconds; 0 = all files).
+func (s *AppService) AddFolderSince(path string, since int64) (Collection, error) {
 	c, err := s.current()
 	if err != nil {
 		return Collection{}, err
@@ -695,19 +805,48 @@ func (s *AppService) AddFolderPath(path string) (Collection, error) {
 		Name:    name,
 		Color:   collectionColors[len(colls)%len(collectionColors)],
 		Folders: []string{path},
+		Since:   max(since, 0),
 	}
 	if err := c.st.CreateCollection(s.appCtx, cl); err != nil {
 		return Collection{}, err
 	}
 	s.sourcesChanged()
-	if c.ix != nil {
-		go func() {
-			if err := c.ix.ScanCollection(s.appCtx, cl); err != nil {
-				slog.Warn("scan failed", "folder", path, "err", err)
-			}
-		}()
+	s.scanInBackground(c, cl)
+	return Collection{ID: cl.ID, Name: cl.Name, Color: cl.Color, Folders: cl.Folders, Since: cl.Since}, nil
+}
+
+// SetCollectionSince changes a collection's period and rescans it: files
+// outside leave the index, files now inside are indexed.
+func (s *AppService) SetCollectionSince(id string, since int64) error {
+	c, err := s.current()
+	if err != nil {
+		return err
 	}
-	return Collection{ID: cl.ID, Name: cl.Name, Color: cl.Color, Folders: cl.Folders}, nil
+	if err := c.st.SetCollectionSince(s.appCtx, id, max(since, 0)); err != nil {
+		return err
+	}
+	colls, err := c.st.Collections(s.appCtx)
+	if err != nil {
+		return err
+	}
+	for _, cl := range colls {
+		if cl.ID == id {
+			s.scanInBackground(c, cl)
+		}
+	}
+	s.sourcesChanged()
+	return nil
+}
+
+func (s *AppService) scanInBackground(c *core, cl store.Collection) {
+	if c.ix == nil {
+		return
+	}
+	go func() {
+		if err := c.ix.ScanCollection(s.appCtx, cl); err != nil {
+			slog.Warn("scan failed", "collection", cl.ID, "err", err)
+		}
+	}()
 }
 
 // checkOverlap refuses a folder that is, contains or lies inside a watched
@@ -796,6 +935,9 @@ func (s *AppService) RemoveCollection(id string) error {
 	c, err := s.current()
 	if err != nil {
 		return err
+	}
+	if c.ix != nil {
+		c.ix.Forget(id)
 	}
 	if err := c.st.DeleteCollection(s.appCtx, id); err != nil {
 		return err

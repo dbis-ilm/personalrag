@@ -30,7 +30,7 @@ var formats = map[string]string{
 	".md": "Markdown", ".markdown": "Markdown", ".txt": "Text",
 	".html": "HTML", ".htm": "HTML",
 	".pptx": "PowerPoint", ".odt": "OpenDocument",
-	".xlsx": "Excel", ".xlsm": "Excel", ".ods": "OpenDocument Spreadsheet",
+	".emlx": "Mail", ".xlsx": "Excel", ".xlsm": "Excel", ".ods": "OpenDocument Spreadsheet",
 }
 
 // Supported reports whether path has an extension we can extract.
@@ -45,6 +45,30 @@ func Format(path string) string { return formats[strings.ToLower(filepath.Ext(pa
 // SkipDir reports whether a directory is excluded by default.
 func SkipDir(name string) bool {
 	return strings.HasPrefix(name, ".") || name == "node_modules" || name == "__pycache__"
+}
+
+// InMailAttachments reports whether p, below root, lies in an "Attachments"
+// folder of an Apple Mail library (".../Name.mbox/.../Attachments/..."). Mail
+// keeps attachments as separate files there, and they are by far the slowest
+// part of a mail archive (scans, spreadsheets, large PDFs).
+func InMailAttachments(root, p string) bool {
+	if !strings.Contains(root, ".mbox") && !strings.Contains(p, ".mbox") {
+		return false
+	}
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		return false
+	}
+	inMbox := strings.Contains(root, ".mbox"+string(filepath.Separator)) || strings.HasSuffix(root, ".mbox")
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		switch {
+		case part == "Attachments" && inMbox:
+			return true
+		case strings.HasSuffix(part, ".mbox"):
+			inMbox = true
+		}
+	}
+	return false
 }
 
 // SkipFile reports whether a file is excluded by default: hidden files
@@ -148,6 +172,9 @@ func Extract(ctx context.Context, path string) (paras []askyourdocs.Paragraph, o
 		return paras, false, err
 	case ".pptx", ".odt":
 		paras, err := extractOffice(path)
+		return paras, false, err
+	case ".emlx":
+		paras, err := extractMail(path)
 		return paras, false, err
 	}
 	return nil, false, fmt.Errorf("unsupported format: %s", filepath.Ext(path))

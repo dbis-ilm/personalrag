@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Events } from '@wailsio/runtime'
-import { AppService, AppStatus, Collection, ConversationSummary, IndexProgress } from '../bindings/github.com/dbis-ilm/personalrag'
+import { AppService, AppStatus, Collection, ConversationSummary, FolderInfo, IndexProgress } from '../bindings/github.com/dbis-ilm/personalrag'
 import Icon from './components/Icon'
 import Toasts, { toast } from './components/Toasts'
 import AboutDialog from './components/AboutDialog'
+import PeriodDialog from './components/PeriodDialog'
 import AskView from './views/AskView'
 import SourcesView from './views/SourcesView'
 import AgentsView from './views/AgentsView'
@@ -105,17 +106,35 @@ export default function App() {
     if (scope && !collections.some((c) => c.id === scope)) setScope('')
   }, [collections, scope])
 
-  const addFolder = async () => {
+  const [period, setPeriod] = useState<FolderInfo | null>(null) // mail folder waiting for its period
+
+  const addFolderSince = async (path: string, since: number) => {
     try {
-      const c = await AppService.AddFolder()
-      if (c.id) {
-        toast(t('app.collectionCreated', { name: c.name }), 'ok')
-        reloadCollections()
-      }
+      const c = await AppService.AddFolderSince(path, since)
+      toast(t('app.collectionCreated', { name: c.name }), 'ok')
+      reloadCollections()
     } catch (e) {
       toast(errorText(e), 'error')
     }
   }
+
+  // Mail folders are huge; the user picks a period before indexing starts.
+  const addFolder = async () => {
+    try {
+      const path = await AppService.ChooseFolder()
+      if (!path) return
+      const info = await AppService.InspectFolder(path)
+      if (info.mails > 0) setPeriod(info)
+      else await addFolderSince(path, 0)
+    } catch (e) {
+      toast(errorText(e), 'error')
+    }
+  }
+
+  const periodDialog = (
+    <PeriodDialog info={period} since={0} confirmLabel={t('period.add')} onCancel={() => setPeriod(null)}
+      onConfirm={(since) => { const p = period; setPeriod(null); if (p) addFolderSince(p.path, since) }} />
+  )
 
   if (!status) return <div className="app" />
   setLang(status.language)
@@ -126,6 +145,7 @@ export default function App() {
         <div className="content setup-shell" key={status.language}><SetupView mode="wizard" status={status} onAddFolder={addFolder} collections={collections} /></div>
         <Toasts />
         <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+        {periodDialog}
       </div>
     )
   }
@@ -246,6 +266,7 @@ export default function App() {
       </div>
       <Toasts />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {periodDialog}
     </div>
   )
 }
