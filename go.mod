@@ -89,3 +89,5 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+replace github.com/ledongthuc/pdf => github.com/ksattler/pdf v0.0.0-20261207111255-c0e90a77ef55
