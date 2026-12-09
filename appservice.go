@@ -1124,20 +1124,21 @@ func toProgress(p indexer.Progress) IndexProgress {
 
 // Search runs retrieval for a new turn and stores it. An empty
 // conversationID starts a new conversation; otherwise the question is a
-// follow-up and is rewritten into a standalone question for retrieval.
-// mode is "answer" (then call Ask with the turn ID) or "search".
-func (s *AppService) Search(conversationID, question, collectionID, mode string) (SearchResult, error) {
-	return s.search(conversationID, question, collectionID, 0, mode)
+// follow-up and is rewritten into a standalone question for retrieval, unless
+// fresh is set: then it is searched as asked, for a new topic in the same
+// conversation. mode is "answer" (then call Ask with the turn ID) or "search".
+func (s *AppService) Search(conversationID, question, collectionID, mode string, fresh bool) (SearchResult, error) {
+	return s.search(conversationID, question, collectionID, 0, mode, fresh)
 }
 
 // SearchDocument is Search limited to one document ("ask about this
 // document"). The conversation remembers the document: its follow-ups and
 // "show more" stay with it, whatever collection the caller names.
-func (s *AppService) SearchDocument(conversationID, question string, documentID int64, mode string) (SearchResult, error) {
-	return s.search(conversationID, question, "", documentID, mode)
+func (s *AppService) SearchDocument(conversationID, question string, documentID int64, mode string, fresh bool) (SearchResult, error) {
+	return s.search(conversationID, question, "", documentID, mode, fresh)
 }
 
-func (s *AppService) search(conversationID, question, collectionID string, documentID int64, mode string) (SearchResult, error) {
+func (s *AppService) search(conversationID, question, collectionID string, documentID int64, mode string, fresh bool) (SearchResult, error) {
 	question = strings.TrimSpace(question)
 	if question == "" {
 		return SearchResult{Sources: []Source{}}, i18n.Errorf("search.empty")
@@ -1176,7 +1177,9 @@ func (s *AppService) search(conversationID, question, collectionID string, docum
 		for _, t := range turns {
 			qa = append(qa, askyourdocs.QATurn{Question: firstNonEmpty(t.Standalone, t.Question), Answer: citeMarks.ReplaceAllString(t.Answer, "")})
 		}
-		standalone = c.eng.Condense(s.appCtx, question, qa)
+		if !fresh {
+			standalone = c.eng.Condense(s.appCtx, question, qa)
+		}
 	}
 
 	res, err := searchIn(s.appCtx, c, standalone, collectionID, documentID, rag.MaxSources)

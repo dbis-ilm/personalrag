@@ -84,7 +84,7 @@ func TestServiceWithOllama(t *testing.T) {
 		t.Fatalf("broken PDF should be marked as error: %+v", bad)
 	}
 
-	res, err := s.Search("", "Wie lange ist die Kündigungsfrist?", coll.ID, "answer")
+	res, err := s.Search("", "Wie lange ist die Kündigungsfrist?", coll.ID, "answer", false)
 	if err != nil || len(res.Sources) == 0 || res.Notice != "" || res.ConversationID == "" || res.TurnID == 0 {
 		t.Fatalf("Search: %+v, %v", res, err)
 	}
@@ -106,7 +106,7 @@ func TestServiceWithOllama(t *testing.T) {
 	})
 
 	// Follow-up: rewritten into a standalone question, stored as turn 2.
-	res2, err := s.Search(convID, "Und muss sie schriftlich erfolgen?", coll.ID, "search")
+	res2, err := s.Search(convID, "Und muss sie schriftlich erfolgen?", coll.ID, "search", false)
 	if err != nil || res2.ConversationID != convID {
 		t.Fatalf("follow-up: %+v, %v", res2, err)
 	}

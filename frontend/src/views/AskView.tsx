@@ -44,6 +44,7 @@ export default function AskView({
 }) {
   const [mode, setMode] = useState<Mode>(searchOnly ? 'search' : 'answer')
   const [draft, setDraft] = useState('')
+  const [fresh, setFresh] = useState(false) // next question ignores the conversation so far
   const asked = useRef(emptyHistory()) // earlier questions for Up/Down
   const [turns, setTurns] = useState<TurnView[]>([])
   const turnsRef = useRef<TurnView[]>([])
@@ -203,7 +204,9 @@ export default function AskView({
     q = q.trim()
     if (!q || busy) return
     const m = mode
+    const f = fresh
     setDraft('')
+    setFresh(false)
     asked.current = remember(asked.current, q)
     const placeholder: TurnView = {
       id: -Date.now(), question: q, standalone: '', mode: m, sources: [], hasMore: false, answer: '', confidence: '', note: '', error: '', done: false, searching: true,
@@ -224,7 +227,7 @@ export default function AskView({
       return
     }
     try {
-      const res = docScope ? await AppService.SearchDocument(conversationId, q, docScope.id, m) : await AppService.Search(conversationId, q, scopeId, m)
+      const res = docScope ? await AppService.SearchDocument(conversationId, q, docScope.id, m, f) : await AppService.Search(conversationId, q, scopeId, m, f)
       const found = res.sources ?? []
       const wantAnswer = m === 'answer' && found.length > 0
       const turn: TurnView = {
@@ -503,6 +506,9 @@ export default function AskView({
               placeholder={!hasCollections ? t('ask.addFolderFirst') : `${turns.length ? t('ask.askFollowup') : t('ask.ask')} … (${t('ask.historyHint')})`}
               onChange={(e) => { setDraft(e.target.value); asked.current = { ...asked.current, index: -1 } }} onKeyDown={onKeyDown}
             />
+            {turns.length > 0 && mode !== 'agent' && (
+              <button type="button" className="filter-pill" aria-pressed={fresh} title={t('ask.freshHint')} onClick={() => setFresh(!fresh)}>{t('ask.fresh')}</button>
+            )}
             <div className="segmented segmented-sm" role="group" aria-label={t('ask.mode')}>
               <button type="button" aria-pressed={mode === 'answer'} disabled={searchOnly} title={searchOnly ? t('ask.noAnswerModel') : `${t('ask.answer')} (${MOD} K)`} onClick={() => setMode('answer')}>{t('ask.answer')}</button>
               <button type="button" aria-pressed={mode === 'search'} title={`${t('ask.searchOnly')} (${MOD} K)`} onClick={() => setMode('search')}>{t('ask.searchMode')}</button>

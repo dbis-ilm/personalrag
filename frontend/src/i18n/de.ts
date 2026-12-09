@@ -49,6 +49,8 @@ export const de = {
   'ask.noAnswerModel': 'Kein Antwortmodell eingerichtet',
   'ask.answer': 'Antwort',
   'ask.searchOnly': 'Nur Suche',
+  'ask.fresh': 'Ohne Kontext',
+  'ask.freshHint': 'Die nächste Frage unabhängig von der bisherigen Unterhaltung stellen (neues Thema)',
   'ask.searchMode': 'Suche',
   'ask.moreSources_one': '+{count} weitere Quelle',
   'ask.moreSources_other': '+{count} weitere Quellen',

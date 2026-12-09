@@ -144,7 +144,7 @@ func TestAskMoreFindsAll(t *testing.T) {
 	}
 	s := &AppService{appCtx: ctx, core: &core{st: st, eng: eng, hist: hist}, searches: map[int64]cachedSearch{}}
 
-	res, err := s.Search("", "Zeige mir alle Berufungsangebote, in denen Großgeräte erwähnt werden.", "b", "answer")
+	res, err := s.Search("", "Zeige mir alle Berufungsangebote, in denen Großgeräte erwähnt werden.", "b", "answer", false)
 	if err != nil {
 		t.Fatal(err)
 	}
