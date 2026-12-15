@@ -18,9 +18,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dbis-ilm/askyourdocs"
 )
@@ -43,7 +45,7 @@ type Line struct {
 
 // cacheVersion changes when recognition or grouping changes, so old cache
 // entries are ignored.
-const cacheVersion = 1
+const cacheVersion = 2
 
 var (
 	mu       sync.Mutex
@@ -119,8 +121,15 @@ func PDF(ctx context.Context, path string) ([]askyourdocs.Paragraph, error) {
 
 // Group joins lines into paragraphs: a new paragraph starts where the gap
 // to the previous line is larger than about one line height, or where the
-// text goes back up the page (next column). Hyphenated line ends are joined.
+// text goes back up the page (next column). A line also starts a paragraph
+// where it opens with a list marker follows a line ending in a colon or follows a short line (under
+// shortLine of the longest line), so list items and names one per line stay
+// apart instead of running together. Hyphenated line ends are joined.
 func Group(lines []Line) []string {
+	longest := 0
+	for _, l := range lines {
+		longest = max(longest, utf8.RuneCountInString(strings.TrimSpace(l.Text)))
+	}
 	var (
 		out  []string
 		cur  strings.Builder
@@ -141,7 +150,10 @@ func Group(lines []Line) []string {
 		if prev != nil {
 			gap := l.Y - (prev.Y + prev.H)
 			h := max(prev.H, l.H)
-			if gap > 0.9*h || l.Y < prev.Y-0.5*h {
+			prevShort := float64(utf8.RuneCountInString(strings.TrimSpace(prev.Text))) < shortLine*float64(longest)
+			prevText := strings.TrimSpace(prev.Text)
+			if gap > 0.9*h || l.Y < prev.Y-0.5*h || listMarker.MatchString(text) || strings.HasSuffix(prevText, ":") ||
+				(prevShort && !strings.HasSuffix(prevText, "-")) {
 				flush()
 			}
 		}
@@ -164,6 +176,13 @@ func Group(lines []Line) []string {
 	flush()
 	return out
 }
+
+// shortLine is the share of the longest line under which a line counts as
+// short: it ended early, so the next line starts a new item.
+const shortLine = 0.6
+
+// listMarker matches a bullet or an item number at the start of a line.
+var listMarker = regexp.MustCompile(`^([-–•*·▪◦]\s|\(?\d{1,3}[.)]\s|\(?[a-zA-Z][.)]\s)`)
 
 func isLower(s string) bool {
 	for _, r := range s {

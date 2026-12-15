@@ -34,6 +34,20 @@ func TestGroup(t *testing.T) {
 	}
 }
 
+func TestGroupList(t *testing.T) {
+	lines := []Line{
+		{Text: "Anwesend waren die folgenden Mitglieder des Vorstands und weitere Gäste:", Y: 0.10, H: 0.02},
+		{Text: "Anna Schmidt", Y: 0.125, H: 0.02},
+		{Text: "Bernd Vogel", Y: 0.15, H: 0.02},
+		{Text: "- Carla Wendt", Y: 0.175, H: 0.02},
+		{Text: "2. Dieter Roth", Y: 0.20, H: 0.02},
+	}
+	want := "Anwesend waren die folgenden Mitglieder des Vorstands und weitere Gäste:|Anna Schmidt|Bernd Vogel|- Carla Wendt|2. Dieter Roth"
+	if got := strings.Join(Group(lines), "|"); got != want {
+		t.Fatalf("Group =\n%q\nwant\n%q", got, want)
+	}
+}
+
 func TestScanFixtureHasNoTextLayer(t *testing.T) {
 	paras, err := askyourdocs.ExtractParagraphs("testdata/scan.pdf")
 	if err != nil {

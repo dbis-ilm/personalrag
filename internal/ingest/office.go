@@ -39,7 +39,7 @@ func isOffice(ext string) bool {
 // rendered by the frontend from the file itself.
 func RendersHTML(path string) bool {
 	ext := strings.ToLower(pathExt(path))
-	return isOffice(ext) || isSpreadsheet(ext)
+	return isOffice(ext) || isSpreadsheet(ext) || isMail(ext)
 }
 
 // RenderHTML returns the HTML view of an office document. All document text
@@ -52,7 +52,11 @@ func RenderHTML(path string) (string, error) {
 		}
 		return renderSheets(wb), nil
 	}
-	b, err := readOffice(path)
+	read := readOffice
+	if isMail(strings.ToLower(pathExt(path))) {
+		read = readMail
+	}
+	b, err := read(path)
 	if err != nil {
 		return "", err
 	}

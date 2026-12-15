@@ -30,7 +30,7 @@ var formats = map[string]string{
 	".md": "Markdown", ".markdown": "Markdown", ".txt": "Text",
 	".html": "HTML", ".htm": "HTML",
 	".pptx": "PowerPoint", ".odt": "OpenDocument",
-	".xlsx": "Excel", ".xlsm": "Excel", ".ods": "OpenDocument Spreadsheet",
+	".eml": "E-mail", ".xlsx": "Excel", ".xlsm": "Excel", ".ods": "OpenDocument Spreadsheet",
 }
 
 // Supported reports whether path has an extension we can extract.
@@ -149,6 +149,12 @@ func Extract(ctx context.Context, path string) (paras []askyourdocs.Paragraph, o
 	case ".pptx", ".odt":
 		paras, err := extractOffice(path)
 		return paras, false, err
+	case ".eml":
+		b, err := readMail(path)
+		if err != nil {
+			return nil, false, err
+		}
+		return b.paras, false, nil
 	}
 	return nil, false, fmt.Errorf("unsupported format: %s", filepath.Ext(path))
 }
