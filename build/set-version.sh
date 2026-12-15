@@ -31,4 +31,8 @@ edit build/darwin/Info.plist '/<key>CFBundle(Short)?Version(String)?<\/key>/{n;s
 edit build/windows/info.json 's/"((file|product)_version|FileVersion|ProductVersion)": "[^"]*"/"\1": "'"$numeric"'"/g' "\"$numeric\""
 edit build/windows/nsis/wails_tools.nsh 's/(!define INFO_PRODUCTVERSION )"[^"]*"/\1"'"$numeric"'"/' "INFO_PRODUCTVERSION \"$numeric\""
 edit build/linux/nfpm/nfpm.yaml 's/^version: "[^"]*"/version: "'"$version"'"/' "version: \"$version\""
+edit build/darwin/Info.dev.plist '/<key>CFBundle(Short)?Version(String)?<\/key>/{n;s#<string>[^<]*</string>#<string>'"$numeric"'</string>#;}' "<string>$numeric</string>"
+edit build/windows/wails.exe.manifest 's/(name="dbis\.kus\.personalrag" version=")[^"]*"/\1'"$numeric"'"/' "version=\"$numeric\""
+edit build/windows/msix/template.xml 's/^( +Version=")[^"]*"/\1'"$numeric"'.0"/' "Version=\"$numeric.0\""
+edit build/windows/msix/app_manifest.xml 's/^( +Version=")[^"]*"/\1'"$numeric"'.0"/' "Version=\"$numeric.0\""
 echo "version set to $version"
