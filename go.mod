@@ -3,7 +3,7 @@ module github.com/dbis-ilm/personalrag
 go 1.26.0
 
 require (
-	github.com/dbis-ilm/askyourdocs v0.0.0-20261128103819-bdcb14918a82
+	github.com/dbis-ilm/askyourdocs v0.0.0-20261215083436-88e3282c236f
 	github.com/firebase/genkit/go v1.14.0
 	github.com/fsnotify/fsevents v0.2.0
 	github.com/fsnotify/fsnotify v1.9.0
@@ -15,6 +15,7 @@ require (
 	go.starlark.net v0.0.0-20261021141710-4f4267fb140d
 	golang.org/x/image v0.48.0
 	golang.org/x/sys v0.50.0
+	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.63.0
 )
 
@@ -79,7 +80,6 @@ require (
 	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/genai v1.57.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260825221802-da73d73af1c5 // indirect

@@ -235,7 +235,7 @@ func (s *Server) listCollections(ctx context.Context, _ struct{}) (ListCollectio
 type ListDocumentsIn struct {
 	CollectionID   string `json:"collection_id,omitempty" jsonschema:"only this collection (id from list_collections)"`
 	Folder         string `json:"folder,omitempty" jsonschema:"only documents whose path (from the collection folder on, as in path) contains this text"`
-	Format         string `json:"format,omitempty" jsonschema:"only this format: PDF, Word, PowerPoint, Excel, OpenDocument, Markdown, Text or HTML"`
+	Format         string `json:"format,omitempty" jsonschema:"only this format: PDF, Word, PowerPoint, Excel, OpenDocument, Markdown, Text, HTML or E-mail"`
 	ModifiedAfter  string `json:"modified_after,omitempty" jsonschema:"only documents modified on or after this date (YYYY-MM-DD)"`
 	ModifiedBefore string `json:"modified_before,omitempty" jsonschema:"only documents modified before this date (YYYY-MM-DD)"`
 	Offset         int    `json:"offset,omitempty" jsonschema:"position to continue from (next_offset of the previous call)"`

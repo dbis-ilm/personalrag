@@ -28,7 +28,7 @@ Several UI fixes are proven only in tests; check them together, on macOS first, 
 
 The biggest gain for everyday use. Today: PDF, Word (`.docx`), PowerPoint (`.pptx`), Excel and OpenDocument spreadsheets (`.xlsx`, `.ods`), OpenDocument text (`.odt`), Markdown, text, HTML. Without more formats, documents have to be converted first.
 
-- [ ] E-mail: `.eml`, mbox exports, then `.msg`.
+- [ ] E-mail: `.eml` works (subject, headers, body, attachment names; attachments are not read). Left: mbox exports, then `.msg`.
 - [ ] CSV/TSV, together with spreadsheets phase 2 (concept in `docs/spreadsheets.md`): explicit Excel tables (`xl/tables`) as column names, "sheet" instead of "page" in page references, a `read_sheet` tool for exact cell ranges.
 - [ ] Images (photos of receipts, screenshots) through the existing OCR.
 - [ ] Later: OpenDocument presentations (`.odp`), old Office formats (`.doc`, `.xls`, `.ppt`), RTF.
@@ -96,8 +96,8 @@ Benchmark quality:
 
 Text extraction and search:
 
-- [ ] OCR: keep line breaks in lists; a scanned participant list comes out as one paragraph and names run together.
-- [ ] askyourdocs: page-level column detection (gutters over many lines, XY-cut) for two-column articles whose lines sit on different baselines; equal-length lists side by side are taken for a table today.
+- [ ] OCR: `Group` now splits at list markers, after lines ending in a colon and after short lines (cache version 2, unit-tested). Check on the scanned participant list of `protokolle-teilnahme` that names stay apart and normal paragraphs are not cut.
+- [ ] askyourdocs: page-level column detection is in (PR #33: gutter over many lines; only when the columns do not share baselines); check it on real two-column articles. Open: equal-length lists side by side are taken for a table.
 - [ ] Search with other words: the model names synonyms for the keyword search (first page of "Firmenwagen" 4 of 9 offers right before, 8 of 9 now). Open: "Wer bekommt ein Auto von der Firma?" stays at 2 of 8 (the model names only general words), a long question gets noise words, and the vector search is weak for single words against long passages; a model that rates the first 20 hits instead of 8 could help.
 
 ## Ideas
